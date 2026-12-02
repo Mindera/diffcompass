@@ -80,13 +80,19 @@ test("verification uses captured source despite worktree edits and preserves old
   } finally { await writeFile(path, original); }
 });
 
-test("a full citation budget reports the limit without dropping the element or inventing a binding", async () => {
+test("source linking keeps verified evidence beyond forty excerpts and reuses it on later passes", async () => {
   const full = structuredClone(document);
   while (full.evidence.length < 40) full.evidence.push({ ...full.evidence[0]!, id: `filler-${full.evidence.length}` });
   const anchor = { ...callAnchor, startLine: 3, endLine: 4, quote: "export function receipt(items: Item[], discount?: Discount): string {\n  const amount = total(items, discount);" };
   const linked = await link({ decisions: [...decisions().slice(0, -1), { ...decisions().at(-1), anchors: [anchor] }] }, full);
-  expect(linked.evidence).toHaveLength(40);
-  expect(linked.diagrams.find(d => d.id === diagramId)!.elements.find(e => e.id === callId)).toMatchObject({ evidenceIds: [], sourceReview: { status: "limit" } });
+  expect(linked.evidence).toHaveLength(41);
+  const element = linked.diagrams.find(d => d.id === diagramId)!.elements.find(e => e.id === callId)!;
+  expect(element.sourceReview?.status).toBe("bound");
+  expect(element.evidenceIds).toHaveLength(1);
+  expect(linked.evidence.find(e => e.id === element.evidenceIds[0])).toMatchObject({ ...anchor, available: true, diff: { available: true } });
+  expect(validBriefingDocument(linked)).toBe(true);
+  const relinked = await link({ decisions: [...decisions().slice(0, -1), { ...decisions().at(-1), anchors: [anchor] }] }, linked);
+  expect(relinked.evidence).toEqual(linked.evidence);
 });
 
 test("unchanged supporting documents can supply a domain relationship", async () => {

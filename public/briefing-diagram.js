@@ -8,17 +8,17 @@ window.installBriefingDiagram = function (elements) {
     const nodes = new Set(elements.filter(e => ['components', 'states', 'nodes'].includes(e.kind)).map(e => e.id));
     const edges = new Set(elements.filter(e => !nodes.has(e.id)).map(e => e.id));
     let selected = null;
-    function publish(id) {
+    function publish(id, reactivate = false) {
       if (id !== null && !nodes.has(id) && !edges.has(id)) return;
-      if (selected === id) return;
+      if (selected === id && !reactivate) return;
       selected = id;
       window.parent.postMessage({ type: 'diffcompass-briefing-diagram-select', elementId: id }, '*');
     }
-    function select(id, notify = true) {
+    function select(id, notify = true, reactivate = false) {
       if (nodes.has(id)) focus.set(id, { toggle: false, updateUrl: false });
       else if (edges.has(id)) focus.inspectRelationshipById(id, { toggle: false, updateUrl: false });
       else return;
-      if (notify) publish(id);
+      if (notify) publish(id, reactivate);
       else selected = id;
     }
     function sync() {
@@ -33,7 +33,9 @@ window.installBriefingDiagram = function (elements) {
       if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
       const target = event.target.closest?.('[data-relationship-id], [data-node-id]');
       const id = target?.getAttribute('data-relationship-id') ?? target?.getAttribute('data-node-id');
-      if (id) queueMicrotask(() => select(id));
+      // Native relationship targets stop click propagation. Observe capture,
+      // then restore/reveal the selection after their toggle handler finishes.
+      if (id) setTimeout(() => select(id, true, true), 0);
     }
     function receive(event) {
       if (event.source !== window.parent || event.data?.type !== 'diffcompass-briefing-diagram-select') return;
@@ -44,8 +46,8 @@ window.installBriefingDiagram = function (elements) {
       if (id === null) { focus.clear({ updateUrl: false }); selected = null; }
       else select(id, false);
     }
-    svg.addEventListener('click', directSelection);
-    svg.addEventListener('keydown', directSelection);
+    svg.addEventListener('click', directSelection, true);
+    svg.addEventListener('keydown', directSelection, true);
     window.addEventListener('message', receive);
     window.parent.postMessage({ type: 'diffcompass-briefing-diagram-ready' }, '*');
     window.addEventListener('pagehide', () => { observer.disconnect(); window.removeEventListener('message', receive); }, { once: true });

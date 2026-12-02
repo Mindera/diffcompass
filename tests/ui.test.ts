@@ -485,7 +485,7 @@ test("slow tour work exposes its prompt and safe progress while navigation remai
   expect(html).toContain('id="agent-activity"');
   expect(html).toContain('id="agent-activity-body"');
   expect(app).toContain("function renderAgentActivity()");
-  expect(app).toContain('isQuestion ? elements["chat-messages"] : elements["step-explanation"]');
+  expect(app).toContain('isQuestion ? elements["chat-messages"] : elements["step-status"]');
   expect(app).toContain("Current prompt");
   expect(app).toContain("elapsed");
   expect(app).toContain('const promptWasOpen = renderedActivityId === activity.id');

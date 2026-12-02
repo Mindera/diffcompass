@@ -424,22 +424,27 @@
       if (!id) return;
       // Archify toggles an already pinned arrow off. A walkthrough activation
       // selects/reveals it instead, using the same public relationship API.
-      queueMicrotask(() => {
+      // The native hit overlay stops click propagation. Capture the intent,
+      // then apply it after the native toggle has completed.
+      setTimeout(() => {
         controller.select(id, 'diagram-click');
-      });
+      }, 0);
     }
-    svg.addEventListener('click', directSelection);
-    svg.addEventListener('keydown', directSelection);
+    svg.addEventListener('click', directSelection, true);
+    svg.addEventListener('keydown', directSelection, true);
     sync();
-    return () => { observer.disconnect(); svg.removeEventListener('click', directSelection); svg.removeEventListener('keydown', directSelection); };
+    return () => { observer.disconnect(); svg.removeEventListener('click', directSelection, true); svg.removeEventListener('keydown', directSelection, true); };
   }
 
   function installExternalInspector(svg, steps) {
     let applyingHost = false;
+    const publish = id => { if (!applyingHost) root.parent.postMessage({ type: 'diffcompass-briefing-diagram-select', elementId: id }, '*'); };
     const controller = selectionController(steps.map(step => step.id), {
       selectDiagram: id => selectMessage(svg, steps, root.Archify, id),
-      mark: id => { if (!applyingHost) root.parent.postMessage({ type: 'diffcompass-briefing-diagram-select', elementId: id }, '*'); },
-      reveal() {},
+      mark: id => { if (id === null) publish(id); },
+      // Explicit activation can reveal a collapsed host pane even when the
+      // selected arrow has not changed. Host acknowledgements stay silent.
+      reveal: publish,
     });
     const disconnect = connectArchifySelection(svg, steps, { ...controller, clearSelectionNotices() {} });
     function receive(event) {

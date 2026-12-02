@@ -7,10 +7,13 @@ function harness(sequence: boolean) {
   let node: string | null = null, edge: string | null = null;
   let observe = () => {};
   const listeners = new Map<string, (event: any) => void>();
-  const messages: string[] = [];
+  const svgListeners = new Map<string, (event: any) => void>();
+  const svgAttributes = new Set<string>();
+  const messages: (string | null)[] = [];
   const parent = { postMessage(message: any) { if (message.type.endsWith("-select")) messages.push(message.elementId); } };
   const svg = {
-    addEventListener() {}, removeEventListener() {}, hasAttribute: () => false,
+    addEventListener: (type: string, listener: (event: any) => void) => svgListeners.set(type, listener),
+    removeEventListener() {}, hasAttribute: (name: string) => svgAttributes.has(name),
     querySelectorAll: () => [], querySelector: () => null,
   };
   const focus = {
@@ -29,7 +32,7 @@ function harness(sequence: boolean) {
     querySelector: (selector: string) => selector === ".diagram-container" ? { querySelector: () => svg } : svg,
   };
   const runtime = readFileSync(new URL(sequence ? "../public/sequence-walkthrough.js" : "../public/briefing-diagram.js", import.meta.url), "utf8");
-  runInNewContext(runtime, { window, document, MutationObserver: class {
+  runInNewContext(runtime, { window, document, setTimeout: (callback: () => void) => callback(), MutationObserver: class {
     constructor(callback: () => void) { observe = callback; }
     observe() {} disconnect() {}
   } });
@@ -41,7 +44,13 @@ function harness(sequence: boolean) {
   return {
     messages,
     selected: () => edge ?? node,
+    startRoutePicking() { svgAttributes.add('data-route-picking'); observe(); },
     native(id: string) { if (!sequence && id === "a") focus.set(id); else focus.inspectRelationshipById(id); observe(); },
+    activate(id: string, type = "click") {
+      const attribute = !sequence && id === "a" ? "data-node-id" : "data-relationship-id";
+      svgListeners.get(type)!({ type, key: "Enter", target: { closest: () => ({ getAttribute: (name: string) => name === attribute ? id : null }) } });
+      observe();
+    },
     command(id: string | null, source: unknown = parent) {
       listeners.get("message")!({ source, data: { type: "diffcompass-briefing-diagram-select", elementId: id } });
       observe();
@@ -49,7 +58,28 @@ function harness(sequence: boolean) {
   };
 }
 
+test('sequence route picking clears the host selection without echoing its acknowledgement', () => {
+  const viewer = harness(true);
+  viewer.native('b');
+  viewer.startRoutePicking();
+  viewer.command(null);
+  expect(viewer.messages).toEqual(['b', null]);
+});
+
 for (const sequence of [false, true]) {
+  test(`${sequence ? "sequence" : "map"} explicit reactivation requests evidence again without echoing host acknowledgements`, () => {
+    const viewer = harness(sequence);
+    viewer.native("b");
+    viewer.command("b");
+    expect(viewer.messages).toEqual(["b"]);
+    viewer.activate("b");
+    viewer.command("b");
+    expect(viewer.messages).toEqual(["b", "b"]);
+    viewer.activate("b", "keydown");
+    viewer.command("b");
+    expect(viewer.messages).toEqual(["b", "b", "b"]);
+  });
+
   test(`${sequence ? "sequence" : "map"} host acknowledgements never replay older user selections`, () => {
     const viewer = harness(sequence);
     viewer.native("a");

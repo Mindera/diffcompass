@@ -39,9 +39,9 @@ and endpoints, then inspects captured source for the call sites, declarations, o
 documents that establish each relationship, including unchanged supporting files. Every
 returned quote must match the captured Git tree; invalid IDs or quotes trigger up to two
 repair attempts before generation fails. External elements and relationships that cannot
-be established retain a specific explanation in the inspector and exports. If the
-40-citation limit prevents another excerpt from being saved, the inspector explains that
-limit. Source matching verifies the citation's location; its relevance remains an agent
+be established retain a specific explanation in the inspector and exports. Verified
+citations have no document-wide count limit; identical excerpts are reused. Source
+matching verifies the citation's location; its relevance remains an agent
 assessment. Existing saved Briefings gain this inspection when explicitly regenerated.
 
 Use **Ask** to attach a passage, exact quotation, diagram, or element to a question.
@@ -86,8 +86,9 @@ author/reviewer intent marks an existing document outdated. HTML exports include
 offline reader and inspector; Markdown exports keep source excerpts in the narrative and
 include a linked evidence appendix.
 
-The document contract is bounded to 12 sections, 60 blocks, 24,000 prose characters, and
-40 source citations (30 lines/8,000 characters each). A code citation captures the
+The narrative is bounded to 12 sections, 60 blocks and 24,000 prose characters. Source
+citations have no document-wide count limit; each remains limited to 30 lines/8,000
+characters, with up to eight citations per diagram element. A code citation captures the
 corresponding replacement and nearby context, capped at 120 diff rows/24,000 source
 characters with explicit omission markers. Existing documents gain diffs on resume only
 when their captured comparison still matches; unavailable diffs never fall back to a

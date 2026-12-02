@@ -210,7 +210,7 @@
       frame.showPopover();
     }
     isolate();
-    frame.contentWindow.postMessage({ type: 'diffcompass-map-present-state', active: true }, '*');
+    frame.contentWindow.postMessage({ type: 'diffcompass-map-present-state', active: true, title: frame.dataset.mapTitle }, '*');
     frame.focus({ preventScroll: true });
   }
   window.diffcompassMapPresentation = {

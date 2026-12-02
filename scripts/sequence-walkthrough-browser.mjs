@@ -1,6 +1,10 @@
 // Run against an isolated prepared fixture (47631), never a user's live review.
 // PLAYWRIGHT_MODULE can point to an existing installation; no install is needed.
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const url = process.argv[2];
 if (!url) throw new Error('Pass the authenticated fixture URL.');
@@ -8,10 +12,11 @@ const browser = await chromium.launch({ headless: process.env.SEQUENCE_HEADED !=
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 const page = await context.newPage();
 const errors = [], results = [];
+const exportDirectory = await mkdtemp(join(tmpdir(), 'diffcompass-sequence-export-'));
 page.setDefaultTimeout(15_000);
 const record = (...items) => { results.push(...items); console.log(items.join('\n')); };
 page.on('pageerror', error => errors.push(error.message));
-const settle = () => page.waitForTimeout(180);
+const settle = (targetPage = page) => targetPage.waitForTimeout(180);
 try {
   await page.goto(url);
   await page.locator('#archify-tab').click();
@@ -54,7 +59,7 @@ try {
   record('Step X of Y, captured addition counts/markers and theme-responsive shared syntax colors');
   async function collapseCycle(targetFrame, name) {
     const before = await targetFrame.evaluate(() => ({ camera: Archify.view.state(), top: document.querySelector('.sequence-code-pane').scrollTop, selected: document.querySelector('.sequence-code-step.selected')?.dataset.sequenceMessageId, diagram: document.querySelector('.diagram-container').getBoundingClientRect().toJSON() }));
-    await targetFrame.getByRole('button', { name: 'Hide code', exact: true }).click(); await settle();
+    await targetFrame.getByRole('button', { name: 'Hide code', exact: true }).click(); await settle(targetFrame.page());
     assert.equal(await targetFrame.locator('.sequence-code-pane').isVisible(), false);
     const show = targetFrame.getByRole('button', { name: 'Show code', exact: true });
     assert.equal(await show.getAttribute('aria-expanded'), 'false');
@@ -62,7 +67,7 @@ try {
     assert.deepEqual(hidden.camera, before.camera); assert.equal(hidden.overflow, false);
     assert.ok(hidden.diagram.width > before.diagram.width || hidden.diagram.height > before.diagram.height);
     if (process.env.SEQUENCE_SCREENSHOT_DIR) await targetFrame.page().screenshot({ path: `${process.env.SEQUENCE_SCREENSHOT_DIR}/sequence-collapsed-${name.replaceAll(' ', '-')}.png` });
-    await show.press('Enter'); await settle();
+    await show.press('Enter'); await settle(targetFrame.page());
     assert.equal(await targetFrame.locator('.sequence-code-pane').isVisible(), true);
     assert.equal(await targetFrame.getByRole('button', { name: 'Hide code', exact: true }).getAttribute('aria-expanded'), 'true');
     const after = await targetFrame.evaluate(() => ({ camera: Archify.view.state(), top: document.querySelector('.sequence-code-pane').scrollTop, selected: document.querySelector('.sequence-code-step.selected')?.dataset.sequenceMessageId, diagramSelection: Archify.focus.relationship()?.id }));
@@ -217,10 +222,13 @@ try {
     if (!response.ok) throw new Error(await response.text());
     return response.text();
   });
+  const exportFile = join(exportDirectory, 'review.html');
+  await writeFile(exportFile, exported);
+  await page.close();
   const offline = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   offline.on('pageerror', error => errors.push(error.message));
-  await offline.route('**/*', route => route.abort());
-  await offline.setContent(exported);
+  await offline.route(/^https?:/, route => route.abort());
+  await offline.goto(pathToFileURL(exportFile).href);
   await offline.locator('[data-view="maps"]').click();
   const offlineFrame = await (await offline.locator('iframe[title*="sequence:"]').elementHandle()).contentFrame();
   await offline.locator('iframe[title*="sequence:"]').scrollIntoViewIfNeeded();
@@ -247,10 +255,10 @@ try {
   };
   await offline.evaluate(traceClicks); await offlineFrame.evaluate(traceClicks);
   const offlinePointer = { targetBox: offlineBox, frameBox: await offline.locator('iframe[title*="sequence:"]').boundingBox(), parent: await offline.evaluate(({x,y}) => ({ hits: document.elementsFromPoint(x,y).map(e=>e.tagName+'.'+e.className), scroll:[scrollX,scrollY], viewport:{width:visualViewport.width,height:visualViewport.height,offsetTop:visualViewport.offsetTop,offsetLeft:visualViewport.offsetLeft,scale:visualViewport.scale} }), { x:offlineBox.x+offlineBox.width/2, y:offlineBox.y+offlineBox.height/2 }) };
-  await offlineLast.click(); await settle();
+  await offlineLast.click(); await settle(offline);
   if (!await offlineFrame.evaluate(() => window.Archify.focus.relationship()?.id)) console.log('Offline selection diagnostic', await offlineFrame.evaluate(() => ({ selected: document.querySelector('.sequence-code-step.selected')?.dataset.sequenceMessageId, relationship: Archify.focus.relationship(), camera: Archify.view.state(), pin: document.querySelector('.diagram-container svg').getAttribute('data-relationship-pin-active') })), errors);
   assert.equal(await offlineFrame.evaluate(() => window.Archify.focus.relationship()?.id), ids[3]);
-  await offlineLast.click(); await settle();
+  await offlineLast.click(); await settle(offline);
   assert.equal(await offlineFrame.evaluate(() => window.Archify.focus.relationship()?.id), ids[3]);
   offlinePointer.parentEvents = await offline.evaluate(() => offlinePointerTrace);
   offlinePointer.childEvents = await offlineFrame.evaluate(() => offlinePointerTrace);
@@ -259,4 +267,4 @@ try {
   await offline.close();
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ results, errors, offlinePointer }, null, 2));
-} finally { await browser.close(); }
+} finally { await browser.close(); await rm(exportDirectory, { recursive: true, force: true }); }

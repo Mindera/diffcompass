@@ -52,6 +52,7 @@ test("presentation expands the same iframe, validates the sender, and restores l
   const sibling = new Element();
   const frame = Object.assign(new Element(), {
     style: { cssText: '' }, isConnected: true,
+    dataset: { mapTitle: 'An identity failure ends the Dashboard load at once' },
     contentWindow: { postMessage: (value: unknown) => messages.push(value) },
     parentElement: { children: [] as unknown[], parentElement: null },
     getClientRects: () => [{}],
@@ -80,7 +81,7 @@ test("presentation expands the same iframe, validates the sender, and restores l
   expect(sibling.inert).toBe(false);
   expect(attributes.get('style')).toBe('width:700px;height:450px');
   expect(messages).toEqual([
-    { type: 'diffcompass-map-present-state', active: true },
+    { type: 'diffcompass-map-present-state', active: true, title: frame.dataset.mapTitle },
     { type: 'diffcompass-map-present-state', active: false },
   ]);
   const controls = (window as any).diffcompassMapPresentation;
