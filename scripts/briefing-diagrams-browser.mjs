@@ -65,12 +65,24 @@ try {
     const element = await map.locator('iframe[data-briefing-diagram]').elementHandle();
     const frame = await element.contentFrame();
     await frame.waitForFunction(() => window.Archify?.view?.state?.().mode === 'review');
+    const title = frame.locator('[data-diffcompass-present-title]');
+    assert.equal(await title.isVisible(), false, 'The embedded map uses the existing story caption');
+    const expectTitle = async () => {
+      await title.waitFor({ state: 'visible' });
+      assert.equal(await title.textContent(), diagram.title, 'Present retains the authored diagram title');
+      assert.ok(await title.evaluate(node => {
+        const bounds = node.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight && node.scrollWidth <= node.clientWidth + 1;
+      }), 'The title wraps within the presentation viewport');
+    };
     const parent = await inspector.evaluate(el => el.parentElement.id);
     const inertBefore = await page.locator('[inert]').count();
     await frame.evaluate(() => { window.presentationProbe = {}; });
     const originalWindow = await frame.evaluateHandle(() => window.presentationProbe);
     await frame.locator('#btn-present').click();
     await frame.waitForFunction(() => Archify.presentation.active());
+    await expectTitle();
+    if (diagram.family === 'sequence') await page.screenshot({ path: `/tmp/diffcompass-briefing-title-${page.url().startsWith('file:') ? 'offline' : 'live'}-${page.viewportSize().width}.png` });
     const message = diagram.elements.find(item => item.evidenceIds.length);
     const node = ['components', 'states', 'nodes'].includes(message.kind);
     const target = frame.locator(`[${node ? 'data-node-id' : 'data-relationship-id'}="${message.id}"]`).first();
@@ -122,12 +134,27 @@ try {
     await card.locator('.briefing-card-title').click();
     await inspector.getByRole('button', { name: 'Collapse evidence pane', exact: true }).click();
     assert.equal(await divider.isVisible(), false);
-    await inspector.getByRole('button', { name: 'Expand evidence pane', exact: true }).click();
+    if (node) await target.click();
+    else {
+      // A horizontal SVG rail has zero bounding-box height, despite its wide
+      // pointer-sensitive stroke. Click that stroke using page coordinates.
+      await frame.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const rail = await target.locator('.relationship-hit-rail').first().boundingBox();
+      assert.ok(rail, 'The selected arrow retains its pointer target');
+      await page.mouse.click(rail.x + rail.width / 2, rail.y + rail.height / 2);
+    }
     await divider.waitFor(); await expectSize(resized);
+    await frame.waitForFunction(id => Archify.focus.relationship()?.id === id || Archify.focus.active() === id, message.id);
+    await expectTitle();
+    await inspector.getByRole('button', { name: 'Collapse evidence pane', exact: true }).click();
+    await target.focus(); await target.press('Enter');
+    await divider.waitFor(); await expectSize(resized);
+    assert.equal(await frame.evaluate(() => Archify.presentation.active()), true, 'Reactivating the same selected element reopens evidence without exiting Present');
     if (diagram.family === 'architecture') await page.screenshot({ path: `/tmp/diffcompass-briefing-present-${page.url().startsWith('file:') ? 'offline' : 'live'}-${page.viewportSize().width}.png` });
     if (page.viewportSize().width > 900) await frame.locator('#btn-present').click();
     else await inspector.getByRole('button', { name: 'Collapse evidence pane', exact: true }).press('Escape');
     await frame.waitForFunction(() => !Archify.presentation.active());
+    assert.equal(await title.isVisible(), false, 'Exit hides the duplicate title inside the embedded viewer');
     assert.equal(await inspector.evaluate(el => el.parentElement.id), parent, 'Presentation retains the existing code pane');
     assert.equal(await page.locator('[data-map-present-pane], [data-map-present-split]').count(), 0);
     assert.equal(await divider.count(), 0, 'Exit removes the presentation divider');
@@ -138,6 +165,7 @@ try {
     assert.equal(await page.locator('[inert]').count(), inertBefore, 'Exit restores the workspace controls');
     await frame.locator('#btn-present').click();
     await frame.waitForFunction(() => Archify.presentation.active());
+    await expectTitle();
     const next = diagram.elements.find(item => item.id !== message.id && item.evidenceIds.length);
     assert.ok(next, 'The fixture supplies another bound element for reopening evidence');
     const nextNode = ['components', 'states', 'nodes'].includes(next.kind);
@@ -268,6 +296,7 @@ try {
     assert.equal(await reader.locator('.briefing-canvas [data-briefing-element="root_start"]').count(), 0, 'Uncaptured pseudostates do not acquire evidence');
     await page.setViewportSize({ width: 390, height: 844 });
     await exercisePresentation(architectureMap, inspector, architecture);
+    await exercisePresentation(reader.locator(`[data-briefing-block="map-${document.diagrams.indexOf(sequence)}"] .briefing-canvas`), inspector, sequence);
     await page.setViewportSize({ width: 1600, height: 1000 });
   }
   await exercise(page.locator('#briefing-view'), page.locator('#briefing-inspector'), true);

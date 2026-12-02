@@ -23,6 +23,34 @@ try {
   await page.locator("#step-detail summary").click();
   assert.match(await page.locator("#step-detail-body").textContent(), /receipt calls total/);
   assert.match(await page.locator("#step-notes").textContent(), /Source evidence/);
+  stage = "preparing another stop retains the current stop content";
+  const explanation = await page.locator("#step-explanation").textContent();
+  let releaseNavigation, navigationStarted;
+  const navigationGate = new Promise(resolve => { releaseNavigation = resolve; });
+  const navigationPending = new Promise(resolve => { navigationStarted = resolve; });
+  await page.route('**/api/tour/navigate', async route => {
+    navigationStarted(); await navigationGate; await route.continue();
+  }, { times: 1 });
+  await page.locator('#next-step').click();
+  await navigationPending;
+  try {
+    await page.locator('#step-status').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#step-status').textContent(), /Preparing the next stop/);
+    assert.equal(await page.locator('#step-explanation').textContent(), explanation, 'Navigation keeps the current explanation readable');
+    assert.ok(await page.evaluate(() => {
+      const status = document.querySelector('#step-status'), activity = document.querySelector('#agent-activity');
+      return ['step-detail', 'step-notes', 'tour-step-code', 'step-related'].every(id => Boolean(document.getElementById(id).compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING))
+        && Boolean(status.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }), 'Details, notes and code links precede preparation status and activity');
+    await page.locator('#tour-scroll').evaluate(node => {
+      node.scrollTop += node.querySelector('.step-card').getBoundingClientRect().top - node.getBoundingClientRect().top;
+    });
+    await page.screenshot({ path: '/tmp/diffcompass-tour-preparing.png' });
+  } finally { releaseNavigation(); }
+  await page.waitForFunction(() => document.querySelector('#step-count').textContent.includes('(Step 2)') && !document.querySelector('#next-step').disabled);
+  assert.equal(await page.locator('#step-status').isVisible(), false);
+  await page.locator('#previous-step').click();
+  await page.waitForFunction(() => document.querySelector('#step-count').textContent.includes('(Step 1)') && !document.querySelector('#next-step').disabled);
   await page.locator("#tour-coverage summary").click();
   assert.match(await page.locator("#tour-coverage-list").textContent(), /screens\/receipt.png/);
   const firstStepId = initial.outline.phases[0].steps[0].id;

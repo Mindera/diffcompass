@@ -226,6 +226,7 @@ function createBriefingReader(options) {
           frame.className = "briefing-diagram-frame";
           frame.dataset.briefingDiagram = b.id;
           frame.title = `${d.family}: ${d.title}`;
+          frame.dataset.mapTitle = d.title;
           frame.setAttribute("sandbox", "allow-scripts allow-downloads");
           frame.referrerPolicy = "no-referrer";
           if (url) frame.src = url;

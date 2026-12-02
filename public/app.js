@@ -160,7 +160,7 @@ const elements = Object.fromEntries(
     "step-count", "progress-value", "phase-count", "phase-title", "phase-summary", "phase-files-details", "phase-files-count", "phase-files", "phase-finding-drawer", "phase-finding-count", "phase-finding-list", "step-anchor", "step-title", "step-objective", "step-discussion", "step-discussion-scope", "comment-stop", "step-comment-form", "step-comment-input", "cancel-step-comment", "tour-scroll", "planning-activity", "planning-activity-body", "planning-notes", "planning-note-list",
     "shortcut-help-dialog", "shortcut-help-title", "shortcuts-button", "close-shortcut-help", "focus-mode-toggle",
     "adaptive-view", "adaptive-diagrams", "adaptive-empty", "adaptive-tab", "include-adaptive-diagrams", "dry-runs-view", "dry-runs", "dry-runs-tab", "archify-view", "archify-tab", "archify-empty", "archify-select", "archify-picker-count", "archify-artifacts", "include-archify",
-    "step-explanation", "agent-activity", "agent-activity-title", "agent-activity-body", "reviewer-task-assessment-status", "reviewer-task-assessment-status-title", "reviewer-task-assessment-status-body", "view-reviewer-task-assessment", "previous-step", "next-step", "chat-messages", "chat-form", "chat-input",
+    "step-explanation", "step-status", "agent-activity", "agent-activity-title", "agent-activity-body", "reviewer-task-assessment-status", "reviewer-task-assessment-status-title", "reviewer-task-assessment-status-body", "view-reviewer-task-assessment", "previous-step", "next-step", "chat-messages", "chat-form", "chat-input",
     "conversations-tab", "conversations-view", "conversation-list", "conversation-select", "question-scope", "questions-pane", "questions-toggle", "questions-body", "questions-scroll", "new-question", "show-tour-pane", "show-questions-pane", "show-comments-pane", "agent-pane-switch", "agent-tour-pane", "questions-tab-count", "comments-tab-count",
     "selection-pill", "code-selection-toolbar", "question-file-context", "add-question-files", "question-files-dialog", "question-files-form", "question-files-search", "question-files-tree", "cancel-question-files", "tour-intro-dialog", "tour-intro-title", "tour-intro-summary", "tour-intro-attention", "tour-intro-attention-note", "tour-intro-attention-list", "tour-intro-estimate", "tour-intro-estimate-summary", "tour-intro-estimate-factors", "tour-intro-architecture-section", "tour-intro-architecture", "tour-intro-sequence-section", "tour-intro-sequence", "tour-intro-call-flows-section", "tour-intro-call-flows", "begin-tour", "architecture-viewer-dialog", "architecture-viewer-eyebrow", "architecture-viewer-title", "architecture-viewer-shell", "architecture-viewer-controls", "architecture-viewer-legend", "architecture-viewer-diagram", "architecture-viewer-help", "close-architecture-viewer", "issue-assessment-dialog", "issue-assessment-title", "issue-assessment-description", "close-issue-assessment", "reviewer-task-dialog", "reviewer-task-form", "reviewer-task-body", "reviewer-task-preview", "cancel-reviewer-task", "html-export-dialog", "html-export-form", "html-export-description", "export-prepare-steps", "export-findings", "export-call-flows", "export-diagrams", "export-dry-runs", "cancel-html-export", "finding-tooltip", "toast",
     "selection-pill", "code-selection-toolbar", "question-file-context", "add-question-files", "question-files-dialog", "question-files-form", "question-files-search", "question-files-tree", "cancel-question-files", "tour-intro-dialog", "tour-intro-title", "tour-intro-summary", "tour-intro-attention", "tour-intro-attention-note", "tour-intro-attention-list", "tour-intro-estimate", "tour-intro-estimate-summary", "tour-intro-estimate-factors", "tour-intro-architecture-section", "tour-intro-architecture", "tour-intro-sequence-section", "tour-intro-sequence", "tour-intro-call-flows-section", "tour-intro-call-flows", "begin-tour", "architecture-viewer-dialog", "architecture-viewer-eyebrow", "architecture-viewer-title", "architecture-viewer-shell", "architecture-viewer-controls", "architecture-viewer-legend", "architecture-viewer-diagram", "architecture-viewer-help", "close-architecture-viewer", "issue-assessment-dialog", "issue-assessment-title", "issue-assessment-description", "close-issue-assessment", "reviewer-task-dialog", "reviewer-task-form", "reviewer-task-body", "reviewer-task-preview", "cancel-reviewer-task", "html-export-dialog", "html-export-form", "html-export-description", "export-prepare-steps", "export-findings", "export-call-flows", "export-structural-blast-radius", "export-diagrams", "cancel-html-export", "finding-tooltip", "toast",
@@ -992,9 +992,9 @@ function setBusy(busy, label = "Working…") {
   syncSequenceRetryButton();
   elements["chat-form"].querySelector("button").disabled = busy || !reviewIsOpen();
   syncBriefingPreferenceControls();
-  if (busy && !elements["tour-active"].classList.contains("hidden")) {
-    elements["step-explanation"].innerHTML = `<span class="loading">${escapeHtml(label)}</span>`;
-  }
+  const showStatus = busy && !elements["tour-active"].classList.contains("hidden");
+  elements["step-status"].textContent = showStatus ? label : "";
+  elements["step-status"].classList.toggle("hidden", !showStatus);
   renderAgentActivity();
 }
 
@@ -1015,7 +1015,7 @@ function renderAgentActivity() {
   const activity = state.session?.agentActivity;
   const visible = Boolean(activity && (state.busy || activity.status === "waiting" || activity.status === "running" || activity.status === "failed"));
   const isQuestion = activity?.kind === "review.question";
-  const activityAnchor = isQuestion ? elements["chat-messages"] : elements["step-explanation"];
+  const activityAnchor = isQuestion ? elements["chat-messages"] : elements["step-status"];
   activityAnchor.insertAdjacentElement("afterend", elements["agent-activity"]);
   const pendingForActiveThread = [...state.pendingQuestions.values()].some((pending) => pending.threadId === state.activeThreadId);
   const otherThread = isQuestion && state.pendingQuestions.size > 0 && !pendingForActiveThread;
