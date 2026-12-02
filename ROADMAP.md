@@ -1,6 +1,6 @@
 # Roadmap
 
-Canonical delivery state for v2.6.1, including the v2.1.0 feature baseline
+Canonical delivery state for v2.6.2, including the v2.1.0 feature baseline
 and the changes below.
 [README](README.md#run) gives entry points,
 [the feature catalogue](docs/features.md) describes them, and
@@ -10,11 +10,24 @@ retains earlier milestones.
 
 ## Released baseline
 
-Latest release: [v2.6.1](https://github.com/Mindera/diffcompass/releases/tag/v2.6.1).
+Latest release: [v2.6.2](https://github.com/Mindera/diffcompass/releases/tag/v2.6.2).
 The additions below are included. Tours, text/word diffs, Symbol Peek,
 conversations, findings, checkpoints, exports, dry runs, Archify maps and blast
 radius are already released. Static maps are not execution traces; dry runs
 are simulations.
+
+## Released in v2.6.2
+
+- Pass review patches to Copilot through its file-reading tool instead of an
+  unsupported `.diff` attachment, retaining private temporary files and cleanup.
+- Remove the shared 40-excerpt Briefing quota. Keep verified citations across
+  generation, saved sessions and exports; regenerate older capped Briefings to
+  recover omitted source links.
+- Keep diagram text sharp after zooming or expanding an embedded map, retain
+  its title in Present mode, and reopen hidden evidence when the same arrow or
+  node is selected again.
+- Keep the current tour stop's explanation, More detail, notes and code links
+  together above progress for preparing the next stop.
 
 ## Released in v2.6.1
 
