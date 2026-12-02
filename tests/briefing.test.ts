@@ -21,6 +21,36 @@ beforeAll(async () => {
 });
 afterAll(async () => { await rm(root, { recursive: true, force: true }); });
 
+test("more than forty exact citations survive authoring, saved sessions and export", async () => {
+  const lines = (await readFile(join(fixture.repository, "src/cart.ts"), "utf8")).trimEnd().split("\n");
+  const evidence = lines.flatMap((_, start) => lines.slice(start, start + 8).flatMap((_, offset) => {
+    const quote = lines.slice(start, start + offset + 1).join("\n");
+    return quote.trim() ? [{ id: `citation-${start}-${offset}`, path: "src/cart.ts", side: "new" as const, startLine: start + 1, endLine: start + offset + 1, quote }] : [];
+  })).slice(0, 60);
+  expect(evidence).toHaveLength(60);
+  const last = evidence.at(-1)!;
+  const proposal = {
+    title: "A change with many supporting excerpts",
+    sections: [{ id: "story", title: "The decisive calculation", blocks: [{ id: "last-source", kind: "source" as const, evidenceId: last.id }] }],
+    evidence,
+    diagramSources: evidence.map(anchor => ({ diagramId: "architecture-journey", elementId: "cart", anchors: [anchor] })),
+  };
+  expect(validBriefingProposal(proposal)).toBe(true);
+  const document = await buildBriefing(comparison, persisted.outline!, "", proposal);
+  expect(document.mode).toBe("authored");
+  for (const anchor of evidence) expect(document.evidence.find(item => item.id === anchor.id)).toMatchObject({ ...anchor, available: true, diff: { available: true } });
+  expect(validBriefingDocument(document)).toBe(true);
+  const stateFile = join(root, "many-citations.json");
+  await savePersistedSession(stateFile, { ...persisted, outline: { ...persisted.outline!, briefing: document } });
+  const resumed = (await loadPersistedSession(stateFile)).outline!.briefing!;
+  expect(resumed.evidence).toEqual(document.evidence);
+  expect(validBriefingDocument(resumed)).toBe(true);
+  const markdown = briefingMarkdown(resumed);
+  for (const anchor of evidence) expect(markdown).toContain(`<a id="briefing-evidence-${anchor.id}"></a>`);
+  expect(markdown).toContain(`](#briefing-evidence-${last.id})`);
+  expect(markdown).not.toContain("Source unavailable");
+});
+
 test("saved Briefing covers six diagram families and validates component evidence independently from message evidence", () => {
   const doc = persisted.outline!.briefing!;
   expect(validBriefingDocument(doc)).toBe(true);

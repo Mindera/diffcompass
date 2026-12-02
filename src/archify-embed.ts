@@ -211,7 +211,8 @@ html[data-diffcompass-embed="true"] [data-diffcompass-present-title][hidden]{dis
 html[data-diffcompass-embed="true"] .container{width:100%!important;max-width:none!important;flex:1 1 0;min-height:0!important;height:auto!important;margin:0!important}
 html[data-diffcompass-embed="true"] .header,html[data-diffcompass-embed="true"] .cards,html[data-diffcompass-embed="true"] .guided-views{display:none!important}
 html[data-diffcompass-embed="true"] .diagram-container{box-sizing:border-box!important;height:100%!important;min-height:280px!important;margin:0!important;padding:1rem 1.5rem 4.5rem!important;overflow:hidden!important;touch-action:none}
-html[data-diffcompass-embed="true"] .diagram-container>svg{display:block!important;box-sizing:border-box!important;max-width:none!important;min-width:0!important;transform-origin:0 0!important;transition:none!important;will-change:transform}
+/* Repaint SVG vectors at the current zoom; a permanent transform layer blurs text. */
+html[data-diffcompass-embed="true"] .diagram-container>svg{display:block!important;box-sizing:border-box!important;max-width:none!important;min-width:0!important;transform-origin:0 0!important;transition:none!important;will-change:auto}
 /* Upstream docking reserves space based on the full diagram dimensions.
    In a fixed review viewport that can put panels above the clipped canvas. */
 html[data-diffcompass-embed="true"] :is(.semantic-lens,.route-probe){top:12px!important;bottom:auto!important;max-height:calc(100% - 96px)!important;overflow-y:auto!important;min-width:0!important;max-width:calc(100% - 24px)!important;transform:none!important;animation:none!important}

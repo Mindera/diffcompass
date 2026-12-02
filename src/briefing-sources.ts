@@ -19,7 +19,7 @@ export const BRIEFING_SOURCE_PROMPT = `You are attaching inspected source to the
 For every requested element, inspect the captured repository source and return one decision using its exact supplied ID. The diagram IR supplies exact endpoints, directions, and IDs; never match a relationship by its label alone or guess an ID. Trace calls, imports, wiring, handlers, state transitions, data relationships, and domain definitions as appropriate for the diagram family. For an arrow, cite the call site or declaration that establishes that particular relationship, rather than merely citing its target's implementation. For a sequence message, cite the corresponding interaction and preserve the audited ordering. Documentation can support domain concepts and proposed designs; it is not proof of runtime behavior.
 Use existing verified excerpts when they establish the same relationship. Otherwise inspect the captured Git trees for a short exact excerpt, including unchanged supporting files when necessary. Cite the old side for removed behavior and the new side for current behavior. Inspect both sides when needed. Do not invent source or infer a call from a diagram's label. A matching quotation proves its location, not its semantic relevance; explain why it supports this element.
 Return only {"decisions":[{"elementId":"exact requested ID","status":"bound","reason":"why the inspected code or document establishes this element","anchors":[{"path":"relative/path","side":"old|new","startLine":1,"endLine":3,"quote":"exact contiguous captured source"}]},{"elementId":"another requested ID","status":"external|unavailable","reason":"specific boundary or source limitation"}]}.
-Every requested ID must appear exactly once. Bound decisions require 1–8 anchors, each at most 30 lines and 8000 characters. External means the element belongs outside the captured repository; unchanged local code is not external. Unavailable means the relationship cannot be established from inspected source, and the reason must say what is missing or uncertain. These decisions must not contain anchors. Reasons are plain text, at most 2000 characters, suitable for the reader. Do not classify a supported relationship as unavailable simply to avoid inspecting it. The entire Briefing retains at most 40 distinct excerpts, so prefer reusing an existing exact citation.`;
+Every requested ID must appear exactly once. Bound decisions require 1–8 anchors, each at most 30 lines and 8000 characters. External means the element belongs outside the captured repository; unchanged local code is not external. Unavailable means the relationship cannot be established from inspected source, and the reason must say what is missing or uncertain. These decisions must not contain anchors. Reasons are plain text, at most 2000 characters, suitable for the reader. Do not classify a supported relationship as unavailable simply to avoid inspecting it. Reuse an existing exact citation when it supports the same relationship. There is no document-wide excerpt count limit.`;
 
 export function briefingSourceContext(document: BriefingDocument, diagram: BriefingDiagram) {
   // Never send renderer HTML, scripts, styles or embedded fonts to the agent.
@@ -53,7 +53,6 @@ export async function captureBriefingSourceDecisions(message: string, document: 
       }
       if (!Array.isArray(decision.anchors) || !decision.anchors.length || decision.anchors.length > 8 || !decision.anchors.every(validAnchor)) throw new Error("Bound elements need 1–8 valid exact source anchors.");
       const bound: string[] = [];
-      let limited = false;
       for (const anchor of decision.anchors) {
         const key = `${anchor.side}:${anchor.path}`;
         if (!sources.has(key)) sources.set(key, loadCapturedSource(comparison, anchor.side, anchor.path));
@@ -65,7 +64,6 @@ export async function captureBriefingSourceDecisions(message: string, document: 
         if (!source.blob || anchor.endLine > lines.length || lines.slice(anchor.startLine - 1, anchor.endLine).join("\n") !== anchor.quote) throw new Error(`The source quote does not match ${anchor.side} ${anchor.path}:${anchor.startLine}–${anchor.endLine} in the captured Git tree.`);
         let evidence = result.evidence.find(e => e.available && e.path === anchor.path && e.side === anchor.side && e.startLine === anchor.startLine && e.endLine === anchor.endLine && e.quote === anchor.quote);
         if (!evidence) {
-          if (result.evidence.length >= 40) { limited = true; continue; }
           let index = result.evidence.length + 1;
           while (result.evidence.some(e => e.id === `source-${index}`)) index++;
           evidence = { id: `source-${index}`, kind: /\.md$/i.test(anchor.path) ? "document" : "code", path: anchor.path, side: anchor.side, startLine: anchor.startLine, endLine: anchor.endLine, quote: anchor.quote, available: true, blob: source.blob } satisfies BriefingEvidence;
@@ -74,9 +72,7 @@ export async function captureBriefingSourceDecisions(message: string, document: 
         if (!bound.includes(evidence.id)) bound.push(evidence.id);
       }
       element.evidenceIds = bound;
-      element.sourceReview = limited
-        ? { status: "limit", reason: "Supporting source was found, but this Briefing reached its limit of 40 saved excerpts." }
-        : { status: "bound", reason: decision.reason };
+      element.sourceReview = { status: "bound", reason: decision.reason };
     }
     await captureBriefingDiffs(comparison, result, sources);
     if (!validBriefingDocument(result)) throw new Error("The source decisions produced an invalid saved Briefing.");

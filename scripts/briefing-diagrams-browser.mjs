@@ -40,6 +40,7 @@ try {
     })),
   };
   document.diagrams.push(parallel);
+  // Older saved Briefings can still contain a limit notice; new captures do not.
   parallel.elements[0].sourceReview = { status: 'limit', reason: 'Supporting source was found, but this Briefing reached its limit of 40 saved excerpts.' };
   document.sections = document.diagrams.map((diagram, index) => ({
     id: `section-${index}`, title: diagram.title,
