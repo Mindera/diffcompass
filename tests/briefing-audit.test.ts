@@ -117,6 +117,7 @@ test("production analysis and tour planning give each writer the relevant prose 
   expect(BRIEFING_PROMPT).toContain(TITLE_PROMPT);
   expect(prompts[0]).toContain("at most three short sentences");
   expect(prompts[0]).toContain("one short note per step");
+  expect(prompts[0]).toContain("Group steps on longer journeys to keep at most 20 planning notes");
   expect(prompts[0]).not.toContain("Record the journey in summary");
   expect(prompts[1]).toContain("every objective to one direct sentence");
 });

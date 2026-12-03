@@ -153,6 +153,8 @@ export interface TourPreparation {
   findingsError?: string;
 }
 
+export const MAX_PLANNING_NOTES = 20;
+
 export interface TourOutline {
   /** Saved shared analysis can exist before either reading experience is ready. */
   preparation?: TourPreparation;

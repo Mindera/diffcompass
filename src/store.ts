@@ -6,7 +6,7 @@ import { validateMapNodeRoles } from "./map-node-roles.ts";
 function validNodeRoles(value: unknown): boolean { try { validateMapNodeRoles(value); return true; } catch { return false; } }
 import { chmod, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
-import { isBriefingSectionOrder, type PersistedReviewSession, type SourceCheckpoint } from "./types.ts";
+import { isBriefingSectionOrder, MAX_PLANNING_NOTES, type PersistedReviewSession, type SourceCheckpoint } from "./types.ts";
 import { normalizeSequenceDiagram } from "./flows.ts";
 import { validateSequenceSources } from "./sequence-sources.ts";
 
@@ -152,7 +152,7 @@ function validTourReading(step: Record<string, unknown>, paths: Set<string>): bo
 
 function validOutline(value: unknown): boolean {
   if (!record(value) || !nonEmptyString(value.title, 8_000) || !nonEmptyString(value.summary, 50_000)) return false;
-  if (value.planningNotes !== undefined && (!Array.isArray(value.planningNotes) || value.planningNotes.length > 20 || !value.planningNotes.every((note) => nonEmptyString(note, 2_000)))) return false;
+  if (value.planningNotes !== undefined && (!Array.isArray(value.planningNotes) || value.planningNotes.length > MAX_PLANNING_NOTES || !value.planningNotes.every((note) => nonEmptyString(note, 2_000)))) return false;
   if (!Array.isArray(value.phases) || !Array.isArray(value.callFlows) || !Array.isArray(value.flows) || !Array.isArray(value.findings)) return false;
   if (value.preparation !== undefined && !validPreparation(value.preparation)) return false;
   if ((value.phases.length === 0 && (!record(value.preparation) || value.preparation.steps === "ready")) || value.phases.length > 50 || value.callFlows.length > 8 || value.flows.length > 50 || value.findings.length > 2_000) return false;
@@ -682,6 +682,12 @@ export async function loadPersistedSession(path: string): Promise<PersistedRevie
   }
   if (!record(value)) throw new Error("The review session file is invalid.");
   if (record(value.outline)) {
+    const notes = value.outline.planningNotes;
+    const legacyWarning = "Domain maps were omitted because their glossary evidence or scope could not be verified.";
+    if (Array.isArray(notes) && notes.length === 21 && notes[20] === legacyWarning &&
+        notes.slice(0, 20).every(note => nonEmptyString(note, 2_000) && note.trim().length > 0)) {
+      notes.splice(19, 1);
+    }
     if (value.outline.briefing !== undefined && !validBriefingDocument(value.outline.briefing)) delete value.outline.briefing;
     delete value.outline.briefingProposal;
   }

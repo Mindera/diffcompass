@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { TourAgent } from "../src/agent.ts";
 import { AttachedAgentBridge } from "../src/bridge.ts";
 import { DEFAULT_REVIEW_POLICY } from "../src/config.ts";
@@ -98,6 +101,36 @@ test("a missing sequence correlation can be omitted without losing valid call ev
   expect(result.value.callFlows).toHaveLength(1);
   expect(result.value.dryRunPlans?.[0]?.callFlowId).toBe("call");
   expect(result.value.dryRunPlans?.[0]?.sequenceFlowId).toBeUndefined();
+});
+
+test("shared analysis and full outlines reserve planning-note slots for both warnings", async () => {
+  const root = await mkdtemp(join(tmpdir(), "diffcompass-planning-notes-"));
+  try {
+    await writeFile(join(root, "GLOSSARY.md"), "# Billing\n\nInvoice: an amount due.");
+    const captured = { ...comparison, repositoryRoot: root, repositoryFiles: ["app.ts", "GLOSSARY.md"] };
+    const route = Array.from({ length: 25 }, (_, i) => `Route note ${i + 1}`);
+    for (const analysisOnly of [true, false]) {
+      for (const failures of ["none", "glossary", "both"]) {
+        const value = {
+          ...outline(failures !== "both"), planningNotes: route,
+          domainModels: failures === "none" ? [] : [{ invalid: true }],
+        };
+        const agent = new TourAgent(root, {
+          adapterId: "attached", modelId: "current-session", includeArchitecture: false,
+          includeAdaptiveDiagrams: false, includeFindings: false, includeDryRuns: false,
+        }, { send: async () => JSON.stringify(value) });
+        try {
+          const result = analysisOnly
+            ? await agent.createAnalysis(captured, DEFAULT_REVIEW_POLICY)
+            : await agent.createOutline(captured, DEFAULT_REVIEW_POLICY);
+          const warnings = [];
+          if (failures === "both") warnings.push(expect.stringContaining("callFlows[0] was omitted"));
+          if (failures !== "none") warnings.push(expect.stringContaining("Domain maps were omitted"));
+          expect(result.value.planningNotes).toEqual([...warnings, ...route.slice(0, 20 - warnings.length)]);
+        } finally { agent.cancel(); }
+      }
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("fallback never accepts invalid independent dry-run source evidence", async () => {

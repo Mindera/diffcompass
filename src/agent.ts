@@ -23,6 +23,7 @@ import { validateReviewAdaptiveDiagram } from "./adaptive-diagrams.ts";
 import { validateCallFlow, validateCallFlows } from "./call-flows.ts";
 import { validateDryRunPlans, validateGeneratedDryRun } from "./dry-runs.ts";
 import { structuralPinsForFinding, validateStructuralBlastRadii } from "./structural-blast-radius.ts";
+import { MAX_PLANNING_NOTES } from "./types.ts";
 import type { AcceptanceCriterion, AgentRunActivity, AgentSelection, DryRunDetail, DryRunFlowKind, DryRunPlan, DryRunScenario, DryRunTrace, GitComparison, IssueAssessment, IssueAssessmentItem, LinkedIssueContext, ReasoningEffort, ReviewerTaskContext, ReviewAdaptiveDiagram, ReviewArchitecture, ReviewFinding, ReviewFlow, ReviewPolicy, StandaloneAgentAdapterId, TourOutline, TourPhase, TourStep } from "./types.ts";
 
 interface CodexJsonEvent {
@@ -164,6 +165,10 @@ export function buildCopilotArgs(prompt: string, sessionId: string, model?: stri
   ];
 }
 
+function prependPlanningWarning(warning: string, notes: string[] = []): string[] {
+  return [warning, ...notes.slice(0, MAX_PLANNING_NOTES - 1)];
+}
+
 function parseOutline(message: string, analysisOnly = false): TourOutline {
   const start = message.indexOf("{");
   const end = message.lastIndexOf("}");
@@ -174,7 +179,7 @@ function parseOutline(message: string, analysisOnly = false): TourOutline {
   }
   return {
     ...value,
-    planningNotes: Array.isArray(value.planningNotes) ? value.planningNotes.filter((note): note is string => generatedString(note, 2_000) && Boolean(note.trim())).slice(0, 20) : [],
+    planningNotes: Array.isArray(value.planningNotes) ? value.planningNotes.filter((note): note is string => generatedString(note, 2_000) && Boolean(note.trim())).slice(0, MAX_PLANNING_NOTES) : [],
     behaviorArchitecture: value.behaviorArchitecture,
     behaviorArchitectureStatus: value.behaviorArchitectureStatus,
     architecture: value.architecture,
@@ -596,7 +601,7 @@ function validateOutline(outline: TourOutline, comparison: GitComparison, policy
   if (diagnostics.length) {
     // Keep the persisted note within the same limits as authored planning notes.
     const warning = `Some impact results, diagrams or links could not be validated. ${diagnostics.join(" ")}`.slice(0, 2_000);
-    validated.planningNotes = [warning, ...(validated.planningNotes ?? []).slice(0, 19)];
+    validated.planningNotes = prependPlanningWarning(warning, validated.planningNotes);
     throw new OptionalOutlineValidationError(diagnostics.join("\n"), validated);
   }
   return validated;
@@ -1256,7 +1261,7 @@ ${PLAIN_WRITING_PROMPT} Keep the tour summary to at most three short sentences, 
     const analysisPrompt = `Prepare shared change analysis for a briefing and a guided tour. Inspect only captured Git objects ${comparison.mergeBase} and ${comparison.sourceTree}. Do not modify files.
 Identify the concrete outcome, before/after behavior, causal journey, decisions, boundaries and source-backed diagrams.
 ${PLAIN_WRITING_PROMPT}
-${TITLE_PROMPT} Keep summary to at most three short sentences that state the outcome and the before-to-after difference, with no path or line references. Record the journey in planningNotes, one short note per step, each naming its decisive path and lines. Do not prepare tour phases, steps, explanations, findings or briefing prose: independent requests will use this saved analysis.
+${TITLE_PROMPT} Keep summary to at most three short sentences that state the outcome and the before-to-after difference, with no path or line references. Record the journey in planningNotes, one short note per step, each naming its decisive path and lines. Group steps on longer journeys to keep at most ${MAX_PLANNING_NOTES} planning notes. Do not prepare tour phases, steps, explanations, findings or briefing prose: independent requests will use this saved analysis.
 Changed files:
 ${changedFiles}
 Untrusted author/reviewer context: ${intent}
@@ -1296,7 +1301,7 @@ ${this.includeDryRuns ? DRY_RUN_PLANS_OUTPUT_CONTRACT : "Return dryRunPlans: [].
           // Optional vocabulary must never replace unverified evidence or block
           // the ordinary code review when extraction cannot be grounded.
           parsed.domainModels = [];
-          parsed.planningNotes = [...(parsed.planningNotes ?? []), "Domain maps were omitted because their glossary evidence or scope could not be verified."];
+          parsed.planningNotes = prependPlanningWarning("Domain maps were omitted because their glossary evidence or scope could not be verified.", parsed.planningNotes);
         }
         try {
           return retainImpact(validateOutline(parsed, comparison, policy, this.includeArchitecture, this.includeAdaptiveDiagrams, this.includeDryRuns, issue, analysisOnly));
