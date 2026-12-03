@@ -240,7 +240,10 @@ test("Briefing questions persist frozen evidence and follow-ups keep it after re
     const asking = session.ask("Why this boundary?", undefined, { stepId: null, briefingContext: request });
     const event = (await session.bridge!.eventsAfter(0, 1000)).find(e => e.type === "agent.prompt");
     if (!event || event.type !== "agent.prompt") throw new Error("Missing question prompt");
-    expect(event.prompt).toContain("Frozen Briefing context"); expect(event.prompt).not.toContain("Current tour step:");
+    expect(event.prompt).toContain("Frozen Briefing context");
+    expect(event.prompt).toContain("selected passages, elements and saved evidence");
+    expect(event.prompt).toContain("no current tour stop");
+    expect(event.prompt).not.toContain("Current tour step:");
     await session.bridge!.respond(event.id, "The formatter owns presentation."); await session.bridge!.ack(event.id); await asking;
     const original = session.messages[0]!;
     expect(original.stepId).toBeUndefined(); expect(original.briefingContext?.items[0]?.evidence[0]?.quote).toContain("export function receipt");

@@ -42,7 +42,21 @@ test("future generation requests an explanation and stamps the existing summary,
     const [question] = await bridge.eventsAfter(event.sequence, 1_000);
     if (!question || question.type !== "agent.prompt") throw new Error("Expected question prompt");
     expect(question.prompt).toContain(`before ${captured.mergeBase}, after ${captured.sourceTree}`);
-    await bridge.respond(question.id, "Captured explanation."); await asking;
+    expect(question.prompt).toContain("Lead with the direct answer and default to a concise response");
+    expect(question.prompt).toContain("preceding reviewer conversation");
+    expect(question.prompt).toContain("Once the reviewer clarifies the intended scope, follow that clarification");
+    expect(question.prompt).toContain("without substituting a preferred implementation or relitigating the choice");
+    expect(question.prompt).toContain("Do not narrate tool limitations or offer unrelated follow-up work");
+    expect(question.prompt).toContain("Do not modify files.");
+    await bridge.respond(question.id, "Captured explanation."); await bridge.ack(question.id); await asking;
+    const editing = agent.answer("Make the requested edit", undefined, undefined, captured.repositoryRoot);
+    const [proposal] = await bridge.eventsAfter(question.sequence, 1_000);
+    if (!proposal || proposal.type !== "agent.prompt") throw new Error("Expected proposal prompt");
+    expect(proposal.prompt).toContain("Lead with the direct answer");
+    expect(proposal.prompt).toContain(`isolated proposal workspace ${JSON.stringify(captured.repositoryRoot)}`);
+    expect(proposal.prompt).toContain("ready for Apply or Reject");
+    expect(proposal.prompt).not.toContain("bridge refresh");
+    await bridge.respond(proposal.id, "The proposal is ready."); await editing;
   } finally { agent.cancel(); }
 });
 
