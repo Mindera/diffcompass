@@ -7,7 +7,9 @@ its opening explains what becomes possible and how that differs from before. The
 then follows how the implementation achieves it, connecting intent, behavior, design
 decisions, and boundaries. Internal changes describe their technical outcome without
 inventing a user-facing benefit. Author intent and observed behavior ground the
-explanation; inferred rationale is labelled.
+explanation. The Briefing labels inferred rationale, follows callers and guards for
+behavioral claims, and limits each claim to what the captured code shows. Section
+headings are short labels. Each section opens with its main point.
 
 Code appears as focused before-and-after diffs alongside the prose it supports, starting
 in the opening section for code changes. Diagrams explain a particular relationship or
@@ -74,7 +76,7 @@ column while keeping margins. Inline code remains in the story; selecting it doe
 duplicate it in the evidence pane.
 
 “Open reviews in Briefing” controls the opening view; the tab remains available when
-disabled. New tours draft the document with the outline request. When a draft uses
+disabled. New tours draft the document in a separate request after shared analysis. When a draft uses
 sequences, a separate review traces their causal steps against captured source before
 saving. Regeneration uses the same review. This complements source validation; it does
 not establish runtime behavior or guarantee the coherence of the whole narrative. Saved

@@ -8,7 +8,7 @@ const text = (value: unknown, max: number): value is string => typeof value === 
 const kinds = new Set(["decision", "upkeep", "limitation", "divergence", "test-gap"]);
 
 export const TOUR_READING_PROMPT = `Return JSON with {"summary":"2–4 short sentences, at most 100 words", "detail":"optional additional explanation in Markdown", "notes":[]}.
-The summary must stand alone. Put deeper mechanics in detail without repeating the summary. Detail is optional, at most 600 words. Use short active sentences and plain technical language.
+The summary must stand alone. Put deeper mechanics in detail without repeating the summary. Detail is optional, at most 600 words.
 Most stops need no notes. At most two notes per stop, only when useful and supported by inspected repository evidence. A note has {"kind":"decision|upkeep|limitation|divergence|test-gap", "text":"concise observation", "scope":"required for test-gap: exact inspected test files and cases", "sources":[{"anchor":{"path":"repo-relative path","side":"new","startLine":1,"endLine":2},"quote":"exact complete source lines"}]}.
 Inspect captured source, callers, guards, and tests before making behavioral claims, including questions. A payload-free state does not prove a transition is reachable. Do not invent intent or alternative designs. For divergence cite both implementations. A test-gap is limited to named, inspected cases, never an assertion that no tests exist anywhere. Quotes are checked against captured Git source; they establish provenance, not proof of your inference. Do not pad the tour with notes or questions. Return only the finished reviewer-facing JSON; keep tool/progress commentary separate. Do not predict the next stop or add navigation instructions.`;
 

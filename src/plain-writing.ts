@@ -1,0 +1,2 @@
+/** Shared by the prompts that write reviewer-facing analysis, briefings and tour stops. */
+export const PLAIN_WRITING_PROMPT = `Write for a reviewer who has not seen this code before. Use short, plain sentences in the active voice. State the point first, then the evidence for it. Avoid jargon unless the code itself uses the term, and explain a necessary term in a few words. Describe concrete behavior before implementation details. Call the work "this change"; do not call it "the comparison".`;

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildCopilotArgs, buildGeminiArgs, parseClaudeJson, parseCodexJsonLines, parseGeminiStreamJson, TourAgent, type AgentTransport } from "../src/agent.ts";
 import { AttachedAgentBridge } from "../src/bridge.ts";
+import { PLAIN_WRITING_PROMPT } from "../src/plain-writing.ts";
 import { DEFAULT_REVIEW_POLICY } from "../src/config.ts";
 import type { AgentRunActivity, GitComparison, LinkedIssueContext, ReviewerTaskContext } from "../src/types.ts";
 
@@ -168,6 +169,7 @@ test("normalizes context findings and derives all priority levels from the docum
   const [event] = await bridge.eventsAfter(0, 1_000);
   if (!event || event.type !== "agent.prompt") throw new Error("Expected an outline prompt.");
   expect(event.prompt).toContain("Use short, plain sentences");
+  expect(event.prompt.split(PLAIN_WRITING_PROMPT)).toHaveLength(2);
   expect(event.prompt).toContain("Describe concrete behavior before implementation details");
   expect(event.prompt).toContain("Always include structuralBlastRadii");
   expect(event.prompt).toContain("not proof of runtime impact");
@@ -309,6 +311,8 @@ test("asks for short plain-language stop explanations", async () => {
   const [event] = await bridge.eventsAfter(0, 1_000);
   if (!event || event.type !== "agent.prompt") throw new Error("Expected an explanation prompt.");
   expect(event.prompt).toContain("Tour purpose: A new input changes the returned value.");
+  expect(event.prompt.split(PLAIN_WRITING_PROMPT)).toHaveLength(2);
+  expect(event.prompt).not.toContain("Use short active sentences and plain technical language");
   expect(event.prompt).toContain("Current phase: Carry the value — The implementation moves the input to the result.");
   expect(event.prompt).toContain("Previous stop (generated route context, not evidence): Accept the input — The function receives the new value.");
   expect(event.prompt).not.toContain("Previously established:");
