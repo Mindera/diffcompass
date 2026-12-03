@@ -67,9 +67,9 @@ Options:
   --agent ID           Standalone agent: codex, claude, gemini, or copilot
   --model MODEL        Model identifier reported by the selected agent
   --reasoning EFFORT   minimal, low, medium, high, xhigh, max, or ultra
-  --caller-model MODEL Optional attached-agent model label
+  --caller-model MODEL Label the attached session and select its local fallback
   --caller-reasoning EFFORT
-                       Optional attached-agent effort label
+                       Show the attached agent's effort and reuse it when supported by the fallback
   --port PORT          Loopback port (default: random)
   --preview-redirect   Redirect / to the tokenized URL so remote previews work
   --media PATH         Add an image or MP4 to the Media tab (repeatable)

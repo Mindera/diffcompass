@@ -37,6 +37,8 @@ test("the attached-agent skill offers author intent for ordinary branch tours", 
   const skill = await readFile(join(root, "skills/diffcompass/SKILL.md"), "utf8");
   expect(skill).toContain("[--media ABSOLUTE_MEDIA_PATH ...] [--intent-file ABSOLUTE_INTENT_PATH]");
   expect(skill).toContain("pass it with `--intent-file`");
+  expect(skill).toContain("without it, every reason the Briefing gives is inference");
+  expect(skill).toContain("never invent one");
 });
 
 test("the attached-agent skill keeps reviewer conversations concise, contextual, and scoped", async () => {

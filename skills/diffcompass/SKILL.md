@@ -43,7 +43,7 @@ Launch the requested review mode with `--attached` so generated content and revi
    diffcompass --attached --mode tour --open --preview-redirect --no-findings --repo ABSOLUTE_REPOSITORY_PATH [--base BASE_REF] [--caller-model MODEL] [--caller-reasoning EFFORT] [--media ABSOLUTE_MEDIA_PATH ...] [--intent-file ABSOLUTE_INTENT_PATH]
    ```
 
-   When you hold author-stated context for an ordinary tour, such as which tests the branch changed and why, write it to a plain-text file and pass it with `--intent-file` so the Briefing can use it as stated intent.
+   Before launching an ordinary tour or briefing, write the purpose of the change to a plain-text file and pass it with `--intent-file`. Use the author's own words from the task, plan goal or request, in two to six sentences. This gives an ordinary branch review stated intent; without it, every reason the Briefing gives is inference. Leave out diffs, commit messages and conversation transcripts. If you have no author-stated purpose, omit the flag; never invent one.
 
    When the user asks for a tour of a GitHub pull request, enable findings by default: use the PR command and omit `--no-findings`. This captures the PR's base, head, and GitHub context:
 
@@ -53,7 +53,7 @@ Launch the requested review mode with `--attached` so generated content and revi
 
    Use the target repository's local checkout for `--repo`; a PR number is resolved in that repository. The CLI creates an isolated PR workspace and selects the PR base, so omit `--base` for this command.
 
-   When reliable runtime metadata is available, pass the triggering model and effort with `--caller-model` and `--caller-reasoning`. Both flags are optional and independent; omit any value that is unavailable rather than guessing it. They describe the attached session in the page and do not switch the conversation to another model.
+   Pass your model ID with `--caller-model` and your effort with `--caller-reasoning` when you know them. Both label the attached session in the page. If a local agent takes over after a missed heartbeat, DiffCompass first looks for an installed agent listing that exact model, then one whose ID (`codex`, `claude`, `gemini` or `copilot`) appears in the model name. Otherwise it uses Codex when installed, then the first installed agent. The fallback reuses the requested effort when its model supports it. Omit unknown values.
 
    Choose the default from the requested tour: an ordinary tour skips findings even if its branch happens to have an open PR; an explicitly requested PR tour includes findings regardless of who authored the PR. Explicit user instructions override either default: omit `--no-findings` if they ask for findings on their own changes, or add it if they ask to skip findings on a PR. Do not disable findings merely to shorten PR startup.
 

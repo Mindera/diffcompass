@@ -28,6 +28,7 @@ export interface BriefingDocument {
 export interface BriefingSelection { blockId: string; elementId?: string; quote?: string }
 export interface BriefingQuestionRequest { documentId: string; items: BriefingSelection[] }
 export interface BriefingQuestionContext { documentId: string; fingerprint: string; title: string; items: Array<BriefingSelection & { label: string; text: string; evidence: BriefingEvidence[] }> }
+const intentLimit = 24_000;
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const record = (v: unknown): v is Record<string, any> => Boolean(v && typeof v === "object" && !Array.isArray(v));
 const str = (v: unknown, max = 128): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= max;
@@ -61,7 +62,7 @@ export function validAnchor(a: unknown): a is SequenceSourceAnchor {
 export function validBriefingDocument(value: unknown): value is BriefingDocument {
   if (!validBriefingProposal(value)) return false;
   const v = value as unknown as Record<string, any>;
-  if (!record(v) || v.version !== 1 || !id(v.id) || !str(v.createdAt) || !/^[a-f0-9]{64}$/.test(v.fingerprint) || !/^[a-f0-9]{64}$/.test(v.comparisonId) || !["authored", "overview"].includes(v.mode) || typeof v.intent !== "string" || v.intent.length > 24000 || !Array.isArray(v.evidence) || !Array.isArray(v.diagrams) || v.diagrams.length > 24) return false;
+  if (!record(v) || v.version !== 1 || !id(v.id) || !str(v.createdAt) || !/^[a-f0-9]{64}$/.test(v.fingerprint) || !/^[a-f0-9]{64}$/.test(v.comparisonId) || !["authored", "overview"].includes(v.mode) || typeof v.intent !== "string" || v.intent.length > intentLimit || !Array.isArray(v.evidence) || !Array.isArray(v.diagrams) || v.diagrams.length > 24) return false;
   if (!v.evidence.every((e: any) => typeof e.available === "boolean" && validAnchor(e as unknown) && ["code", "document"].includes(e.kind) && (!e.available || /^[a-f0-9]{40,64}$/.test(e.blob)) && (e.diff === undefined || validBriefingDiff(e.diff)))) return false;
   const evidence = new Set(v.evidence.map((e: any) => e.id)), diagrams = new Set<string>();
   for (const d of v.diagrams) {
@@ -79,10 +80,49 @@ export function validBriefingDocument(value: unknown): value is BriefingDocument
   return (v.sections as NarrativeSection[]).every(s => s.blocks.every(b => b.kind === "diagram" ? diagrams.has(b.diagramId) : b.kind === "source" ? evidence.has(b.evidenceId) : true));
 }
 
+function fitIntentPrefix(value: string | unknown[], encode: (prefix: string | unknown[]) => string, withoutField: string): string {
+  const items = typeof value === "string" ? Array.from(value) : value;
+  let low = 0, high = items.length, best = withoutField;
+  while (low <= high) {
+    const count = Math.floor((low + high) / 2);
+    const prefix = items.slice(0, count);
+    const candidate = encode(typeof value === "string" ? prefix.join("") : prefix);
+    if (candidate.length <= intentLimit) {
+      best = candidate;
+      low = count + 1;
+    } else high = count - 1;
+  }
+  return best;
+}
+
 export function briefingIntent(input: { pullRequest?: { title: string; body?: string; linkedIssue?: unknown }; reviewerTask?: unknown; authorIntent?: string }): string {
   const issue = record(input.pullRequest?.linkedIssue) ? input.pullRequest.linkedIssue : undefined;
   const task = record(input.reviewerTask) ? input.reviewerTask : undefined;
-  return JSON.stringify({ pullRequest: input.pullRequest ? { title: input.pullRequest.title, body: input.pullRequest.body?.slice(0, 10000), linkedIssue: issue ? { title: issue.title, body: issue.body, acceptanceCriteria: issue.acceptanceCriteria } : undefined } : undefined, reviewerTask: task ? { body: task.body, acceptanceCriteria: task.acceptanceCriteria } : undefined, authorIntent: input.authorIntent }).slice(0, 24000);
+  const linkedIssue = issue && { title: issue.title, body: issue.body, acceptanceCriteria: issue.acceptanceCriteria };
+  const pullRequest = input.pullRequest && { title: input.pullRequest.title, body: input.pullRequest.body?.slice(0, 10000), linkedIssue };
+  const reviewerTask = task && { body: task.body, acceptanceCriteria: task.acceptanceCriteria };
+  const context = { pullRequest, reviewerTask, authorIntent: input.authorIntent };
+  const original = JSON.stringify(context);
+  if (original.length <= intentLimit) return original;
+
+  const fields: [Record<string, unknown> | undefined, string][] = [
+    [linkedIssue, "body"], [reviewerTask, "body"], [pullRequest, "body"],
+    [reviewerTask, "acceptanceCriteria"], [linkedIssue, "acceptanceCriteria"],
+    [linkedIssue, "title"], [pullRequest, "title"],
+  ];
+  for (const [parent, key] of fields) {
+    if (!parent || parent[key] === undefined) continue;
+    const value = parent[key];
+    parent[key] = undefined;
+    const withoutField = JSON.stringify(context);
+    if (withoutField.length > intentLimit) continue;
+    if (typeof value !== "string" && !Array.isArray(value)) return withoutField;
+    return fitIntentPrefix(value, prefix => {
+      parent[key] = prefix;
+      return JSON.stringify(context);
+    }, withoutField);
+  }
+  return fitIntentPrefix(input.authorIntent ?? "", prefix => JSON.stringify({ authorIntent: prefix }), "{}");
 }
 
 export function normalizeElementSources(value: unknown): ElementSource[] | undefined {

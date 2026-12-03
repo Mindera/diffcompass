@@ -184,7 +184,41 @@ test("author intent from an intent file is additive and absent intent keeps the 
   const stated = "Changed tests: checkout.test.ts covers fractional discounts because rounding regressed.";
   expect(JSON.parse(briefingIntent({ authorIntent: stated })).authorIntent).toBe(stated);
   expect(briefingFingerprint(comparison, briefingIntent({ authorIntent: stated }))).not.toBe(briefingFingerprint(comparison, "{}"));
-  expect(briefingIntent({ authorIntent: "x".repeat(30000) }).length).toBe(24000);
+  const authorOnly = briefingIntent({ authorIntent: "x".repeat(30000) });
+  expect(authorOnly.length).toBe(24000);
+  expect(JSON.parse(authorOnly).authorIntent).toBe("x".repeat(24000 - '{"authorIntent":""}'.length));
+});
+
+test("saved intent keeps the original serialization and fingerprint when it fits", () => {
+  const acceptanceCriteria = [{ id: "criterion-1", text: "Keep the receipt" }];
+  const intent = briefingIntent({
+    pullRequest: { title: "Receipt", body: "Print it", linkedIssue: { title: "Copies", acceptanceCriteria } },
+    reviewerTask: { body: "Check the receipt", acceptanceCriteria }, authorIntent: 'Keep "paper"\nreceipts',
+  });
+  expect(intent).toBe(String.raw`{"pullRequest":{"title":"Receipt","body":"Print it","linkedIssue":{"title":"Copies","acceptanceCriteria":[{"id":"criterion-1","text":"Keep the receipt"}]}},"reviewerTask":{"body":"Check the receipt","acceptanceCriteria":[{"id":"criterion-1","text":"Keep the receipt"}]},"authorIntent":"Keep \"paper\"\nreceipts"}`);
+  expect(briefingFingerprint({ ...comparison, mergeBase: "a".repeat(40), sourceTree: "b".repeat(40), files: [] }, intent))
+    .toBe("f3a23b190d5e252cae615ccf3d2c3524a1dc15bc600f8d2221b7198bbf37d457");
+});
+
+test("long reviewer tasks preserve the author statement and PR description", () => {
+  const authorIntent = 'Keep "paper"\nreceipts', task = '🌱"\n'.repeat(7500), body = "p".repeat(9000);
+  const intent = briefingIntent({ pullRequest: { title: "Receipt", body }, reviewerTask: { body: task }, authorIntent });
+  expect(intent.length).toBeLessThanOrEqual(24000);
+  const saved = JSON.parse(intent);
+  expect(saved.authorIntent).toBe(authorIntent);
+  expect(saved.pullRequest.body).toBe(body);
+  expect(saved.reviewerTask.body.length).toBeGreaterThan(0);
+  expect(saved.reviewerTask.body.length).toBeLessThan(task.length);
+  expect(task.startsWith(saved.reviewerTask.body)).toBe(true);
+});
+
+test("intent retains complete acceptance criteria while shortening an oversized list", () => {
+  const acceptanceCriteria = Array.from({ length: 20 }, (_, n) => ({ id: String(n), text: "x".repeat(4000) }));
+  const intent = briefingIntent({ reviewerTask: { acceptanceCriteria }, authorIntent: "Keep receipts" });
+  expect(intent.length).toBeLessThanOrEqual(24000);
+  const saved = JSON.parse(intent);
+  expect(saved.authorIntent).toBe("Keep receipts");
+  expect(saved.reviewerTask.acceptanceCriteria).toEqual(acceptanceCriteria.slice(0, 5));
 });
 
 test("offline reader is inserted after bundled scripts containing HTML boundary strings", () => {
