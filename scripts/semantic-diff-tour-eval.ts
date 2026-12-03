@@ -208,7 +208,11 @@ for (const fixture of selected) {
   const beforeLiveHash = digest(await readFile(join(repositoryRoot, fixture.path), "utf8"));
   const beforeStatus = await git(repositoryRoot, "status", "--porcelain=v1", "--untracked-files=all");
   let activity: AgentRunActivity | undefined;
-  const agent = new TourAgent(repositoryRoot, selection, undefined, undefined, (event) => { activity = event; });
+  let patchAttachment: { name: string; sha256: string } | undefined;
+  const agent = new TourAgent(repositoryRoot, selection, undefined, undefined, (event, attachment) => {
+    activity = event;
+    if (attachment && !patchAttachment) patchAttachment = { name: attachment.name, sha256: digest(attachment.content) };
+  });
   agent.useComparison(comparison);
   console.log(`RUNNING ${fixture.id}`);
   const started = Date.now();
@@ -217,6 +221,9 @@ for (const fixture of selected) {
     const reply = await agent.explainStep(step, ordered.length - 1, ordered.length, outline);
     if (!activity || activity.promptTruncated) throw new Error("Evaluation did not capture the full production prompt");
     const evidence = evidenceFrom(activity.prompt);
+    let patchDelivery: "inline" | "attachment" | "missing" = "missing";
+    if (patchAttachment?.name === "review.diff" && patchAttachment.sha256 === digest(comparison.patch)) patchDelivery = "attachment";
+    else if (activity.prompt.includes(comparison.patch)) patchDelivery = "inline";
     const afterLiveHash = digest(await readFile(join(repositoryRoot, fixture.path), "utf8"));
     const afterStatus = await git(repositoryRoot, "status", "--porcelain=v1", "--untracked-files=all");
     const prose = [reply.value.summary, reply.value.detail].filter(Boolean).join("\n\n").trim();
@@ -225,10 +232,10 @@ for (const fixture of selected) {
     await writeFile(join(directory, "prompt.txt"), activity.prompt);
     await writeJSON(join(directory, "result.json"), {
       completedAt: new Date().toISOString(), durationMs: Date.now() - started,
-      selection, continuation: agent.continuation(), evidence, activity,
+      selection, continuation: agent.continuation(), evidence, activity, patchDelivery, patchAttachment,
       checks: {
         expectedEvidenceStatus: evidence.status === fixture.expectedStatus,
-        capturedPatchIncluded: activity.prompt.includes(comparison.patch),
+        capturedPatchIncluded: patchDelivery !== "missing",
         liveFileUnchanged: beforeLiveHash === afterLiveHash,
         repositoryStatusUnchanged: beforeStatus === afterStatus,
         words,
@@ -237,7 +244,7 @@ for (const fixture of selected) {
       beforeLiveHash, afterLiveHash, review: fixture.review,
       note: "Checks are mechanics/format only. Accuracy and clarity require human review against input.json and comparison.diff.",
     });
-    if (evidence.status !== fixture.expectedStatus || beforeLiveHash !== afterLiveHash || beforeStatus !== afterStatus) throw new Error("Evidence or fixture integrity check failed; inspect result.json");
+    if (patchDelivery === "missing" || evidence.status !== fixture.expectedStatus || beforeLiveHash !== afterLiveHash || beforeStatus !== afterStatus) throw new Error("Evidence or fixture integrity check failed; inspect result.json");
     console.log(`COMPLETED ${fixture.id}: ${Math.round((Date.now() - started) / 1000)}s, ${words} words`);
   } catch (error) {
     failures++;

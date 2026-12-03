@@ -689,11 +689,16 @@ export interface AgentResult<T> {
   receipts: string[];
 }
 
+interface AgentAttachment {
+  readonly name: string;
+  readonly content: string;
+}
+
 export interface AgentTransport {
   send(
     prompt: string,
     kind: BridgePromptKind,
-    attachment?: { name: string; content: string },
+    attachment?: AgentAttachment,
     progress?: (update: { status: "waiting" | "running"; message: string }) => void,
     signal?: AbortSignal,
   ): Promise<string | AgentTransportReply>;
@@ -734,7 +739,7 @@ function progressFromJsonLines(report: ((update: { status: "waiting" | "running"
   };
 }
 
-async function withTemporaryAttachment<T>(attachment: { name: string; content: string }, action: (path: string) => Promise<T>): Promise<T> {
+async function withTemporaryAttachment<T>(attachment: AgentAttachment, action: (path: string) => Promise<T>): Promise<T> {
   const directory = await mkdtemp(join(tmpdir(), "diffcompass-agent-"));
   const path = join(directory, attachment.name);
   try {
@@ -761,7 +766,7 @@ class CodexTransport implements AgentTransport {
 
   continuationId(): string | undefined { return this.threadId; }
 
-  async send(prompt: string, _kind: BridgePromptKind, _attachment?: { name: string; content: string }, progress?: Parameters<AgentTransport["send"]>[3]): Promise<string> {
+  async send(prompt: string, _kind: BridgePromptKind, _attachment?: AgentAttachment, progress?: Parameters<AgentTransport["send"]>[3]): Promise<string> {
     const reasoningArgs = this.reasoning
       ? ["--config", `model_reasoning_effort=\"${this.reasoning}\"`]
       : [];
@@ -820,7 +825,7 @@ class ClaudeTransport implements AgentTransport {
 
   continuationId(): string { return this.sessionId; }
 
-  async send(prompt: string, _kind: BridgePromptKind, _attachment?: { name: string; content: string }, progress?: Parameters<AgentTransport["send"]>[3]): Promise<string> {
+  async send(prompt: string, _kind: BridgePromptKind, _attachment?: AgentAttachment, progress?: Parameters<AgentTransport["send"]>[3]): Promise<string> {
     const args = [
       "claude",
       "--print",
@@ -860,7 +865,7 @@ class GeminiTransport implements AgentTransport {
 
   continuationId(): string | undefined { return this.sessionId; }
 
-  async send(prompt: string, _kind: BridgePromptKind, attachment?: { name: string; content: string }, progress?: Parameters<AgentTransport["send"]>[3]): Promise<string> {
+  async send(prompt: string, _kind: BridgePromptKind, attachment?: AgentAttachment, progress?: Parameters<AgentTransport["send"]>[3]): Promise<string> {
     const invoke = (attachmentPath?: string) => runProcess(buildGeminiArgs(
       attachmentPath ? `${prompt}\n\nRead the complete review diff from ${JSON.stringify(attachmentPath)}.` : prompt,
       this.model,
@@ -892,7 +897,7 @@ class CopilotTransport implements AgentTransport {
 
   continuationId(): string { return this.sessionId; }
 
-  async send(prompt: string, _kind: BridgePromptKind, attachment?: { name: string; content: string }, progress?: Parameters<AgentTransport["send"]>[3]): Promise<string> {
+  async send(prompt: string, _kind: BridgePromptKind, attachment?: AgentAttachment, progress?: Parameters<AgentTransport["send"]>[3]): Promise<string> {
     const invoke = (attachmentPath?: string) => runProcess(buildCopilotArgs(
       attachmentPath ? `${prompt}\n\nRead the complete review diff from ${JSON.stringify(attachmentPath)} using the view tool. Read further ranges if needed; do not truncate the comparison.` : prompt,
       this.sessionId,
@@ -982,7 +987,7 @@ class AttachedFallbackTransport implements AgentTransport {
   async send(
     prompt: string,
     kind: BridgePromptKind,
-    attachment?: { name: string; content: string },
+    attachment?: AgentAttachment,
     progress?: Parameters<AgentTransport["send"]>[3],
   ): Promise<string | AgentTransportReply> {
     if (kind !== "review.question") return this.readOnly.send(prompt, kind, attachment, progress);
@@ -1043,14 +1048,13 @@ export class TourAgent {
   private readonly includeFindings: boolean;
   private readonly includeAdaptiveDiagrams: boolean;
   private readonly includeDryRuns: boolean;
-  private readonly activity?: (activity: AgentRunActivity) => void;
 
   constructor(
     repositoryRoot: string,
     selection: AgentSelection,
     attachedTransport?: AgentTransport,
     continuation?: { adapterId: StandaloneAgentAdapterId; id: string },
-    activity?: (activity: AgentRunActivity) => void,
+    private readonly activity?: (activity: AgentRunActivity, attachment?: AgentAttachment) => void,
     fallbackSelection?: AgentSelection,
   ) {
     this.adapterId = selection.adapterId;
@@ -1060,7 +1064,6 @@ export class TourAgent {
     this.includeFindings = selection.includeFindings !== false;
     this.includeAdaptiveDiagrams = selection.includeAdaptiveDiagrams !== false;
     this.includeDryRuns = selection.includeDryRuns !== false;
-    this.activity = activity;
     this.attached = selection.adapterId === "attached";
     if (selection.adapterId === "attached") {
       if (!attachedTransport) throw new Error("The attached-agent bridge is not available.");
@@ -1080,7 +1083,7 @@ export class TourAgent {
   private async send<T = string>(
     prompt: string,
     kind: BridgePromptKind,
-    attachment?: { name: string; content: string },
+    attachment?: AgentAttachment,
     stepProgress?: { stepNumber: number; totalSteps: number },
     transform?: (message: string) => T | Promise<T>,
   ): Promise<AgentResult<T>> {
@@ -1108,7 +1111,7 @@ export class TourAgent {
       startedAt: now,
       updatedAt: now,
     };
-    const publish = () => this.activity?.(structuredClone(activity));
+    const publish = () => this.activity?.(structuredClone(activity), attachment);
     const update = ({ status, message }: { status: "waiting" | "running"; message: string }) => {
       const normalized = message.replace(/\s+/g, " ").trim().slice(0, 2_000);
       activity.status = status;
