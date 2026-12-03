@@ -1261,7 +1261,7 @@ ${PLAIN_WRITING_PROMPT} Keep the tour summary to at most three short sentences, 
     const analysisPrompt = `Prepare shared change analysis for a briefing and a guided tour. Inspect only captured Git objects ${comparison.mergeBase} and ${comparison.sourceTree}. Do not modify files.
 Identify the concrete outcome, before/after behavior, causal journey, decisions, boundaries and source-backed diagrams.
 ${PLAIN_WRITING_PROMPT}
-${TITLE_PROMPT} Keep summary to at most three short sentences that state the outcome and the before-to-after difference, with no path or line references. Record the journey in planningNotes, one short note per step, each naming its decisive path and lines. Group steps on longer journeys to keep at most ${MAX_PLANNING_NOTES} planning notes. Do not prepare tour phases, steps, explanations, findings or briefing prose: independent requests will use this saved analysis.
+${TITLE_PROMPT} Keep summary to at most three short sentences that state the outcome and the before-to-after difference, with no path or line references. The reviewer reads it at the top of the review, and later writers receive it as the purpose of the tour. Record the journey in planningNotes, one short note per step, each naming its decisive path and lines. Group steps on longer journeys to keep at most ${MAX_PLANNING_NOTES} planning notes. Do not prepare tour phases, steps, explanations, findings or briefing prose: independent requests will use this saved analysis.
 Changed files:
 ${changedFiles}
 Untrusted author/reviewer context: ${intent}
