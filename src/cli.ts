@@ -69,7 +69,8 @@ Options:
   --reasoning EFFORT   minimal, low, medium, high, xhigh, max, or ultra
   --caller-model MODEL Label the attached session and select its local fallback
   --caller-reasoning EFFORT
-                       Show the attached agent's effort and reuse it when supported by the fallback
+                       Show the attached agent's effort and reuse it when the
+                       local fallback supports it
   --port PORT          Loopback port (default: random)
   --preview-redirect   Redirect / to the tokenized URL so remote previews work
   --media PATH         Add an image or MP4 to the Media tab (repeatable)
