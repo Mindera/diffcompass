@@ -17,6 +17,8 @@ test("the attached-agent skill defaults to bounded polling and scopes continuous
 
 test("the attached-agent skill documents authoritative event and anchor shapes", async () => {
   const skill = await readFile(join(root, "skills/diffcompass/SKILL.md"), "utf8");
+  expect(skill).toContain("With `bridge next --save-dir`, the worker");
+  expect(skill).toContain("`bridge watch` prints the full event JSON directly to stdout");
   expect(skill).toContain("event's own JSON and complete prompt in full");
   expect(skill).toContain("{ path, side, startLine, endLine }");
   expect(skill).toContain("not `{ path, side, line }`");
