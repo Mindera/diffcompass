@@ -54,7 +54,7 @@ test("future generation requests an explanation and stamps the existing summary,
     if (!proposal || proposal.type !== "agent.prompt") throw new Error("Expected proposal prompt");
     expect(proposal.prompt).toContain("Lead with the direct answer");
     expect(proposal.prompt).toContain(`isolated proposal workspace ${JSON.stringify(captured.repositoryRoot)}`);
-    expect(proposal.prompt).toContain("ready for Apply or Reject");
+    expect(proposal.prompt).toContain("If you made the requested edits, tell the reviewer the proposal is ready for Apply or Reject");
     expect(proposal.prompt).not.toContain("bridge refresh");
     await bridge.respond(proposal.id, "The proposal is ready."); await editing;
   } finally { agent.cancel(); }
