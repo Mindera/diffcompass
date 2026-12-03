@@ -1503,7 +1503,7 @@ Return only JSON shaped as {"flows":[{"id":"stable-id","title":"...","summary":"
     if (!selected.length) return { value: { proposal, flows }, receipts: [] };
     const prompt = `${TOUR_CONTEXT_BOUNDARY}
 ${BRIEFING_AUDIT_PROMPT}
-Read only captured Git objects ${comparison.mergeBase} and ${comparison.sourceTree ?? "unavailable"}; do not substitute workspace files. If evidence is unavailable, state that limitation.
+Read only captured Git objects ${comparison.mergeBase} and ${comparison.sourceTree ?? "unavailable"}; do not substitute workspace files. When evidence is unavailable, explain the gap in the audit decision's reason. Limit the revised briefing to behavior supported by the available source.
 ${SEQUENCE_SOURCE_PROMPT}
 ${BRIEFING_PROMPT}
 ${PLAIN_WRITING_PROMPT}

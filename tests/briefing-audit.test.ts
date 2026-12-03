@@ -99,6 +99,8 @@ test("initial briefing generation waits for a separate review and repairs invali
   expect(prompts).toHaveLength(3);
   expect(prompts[1]).toContain("reviewing the causal completeness");
   expect(prompts[1]).toContain("captured-tree");
+  expect(prompts[1]).toContain("explain the gap in the audit decision's reason");
+  expect(prompts[1]).toContain("Limit the revised briefing to behavior supported by the available source");
   expect(prompts[2]).toContain("source quote does not match summary.ts:1");
   expect(result.value.flows[0]!.mermaid).toBe(repaired.mermaid);
   expect(result.receipts).toEqual(["generation", "review"]);
