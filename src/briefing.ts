@@ -80,19 +80,33 @@ export function validBriefingDocument(value: unknown): value is BriefingDocument
   return (v.sections as NarrativeSection[]).every(s => s.blocks.every(b => b.kind === "diagram" ? diagrams.has(b.diagramId) : b.kind === "source" ? evidence.has(b.evidenceId) : true));
 }
 
-function fitIntentPrefix(value: string | unknown[], encode: (prefix: string | unknown[]) => string, withoutField: string): string {
+function populatedIntentRecord(record: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  return record && Object.values(record).some(value => value !== undefined) ? record : undefined;
+}
+
+function restoreIntentField(serialize: () => string, parent: Record<string, unknown>, key: string, value: unknown): void {
+  parent[key] = value;
+  if (serialize().length <= intentLimit) return;
+
+  parent[key] = undefined;
+  if (typeof value !== "string" && !Array.isArray(value)) return;
   const items = typeof value === "string" ? Array.from(value) : value;
-  let low = 0, high = items.length, best = withoutField;
+  let low = 1;
+  let high = items.length - 1;
+  let best: string | unknown[] | undefined;
   while (low <= high) {
     const count = Math.floor((low + high) / 2);
-    const prefix = items.slice(0, count);
-    const candidate = encode(typeof value === "string" ? prefix.join("") : prefix);
-    if (candidate.length <= intentLimit) {
-      best = candidate;
+    const itemsToKeep = items.slice(0, count);
+    const prefix = typeof value === "string" ? itemsToKeep.join("") : itemsToKeep;
+    parent[key] = prefix;
+    if (serialize().length <= intentLimit) {
+      best = prefix;
       low = count + 1;
-    } else high = count - 1;
+    } else {
+      high = count - 1;
+    }
   }
-  return best;
+  parent[key] = best;
 }
 
 export function briefingIntent(input: { pullRequest?: { title: string; body?: string; linkedIssue?: unknown }; reviewerTask?: unknown; authorIntent?: string }): string {
@@ -105,24 +119,34 @@ export function briefingIntent(input: { pullRequest?: { title: string; body?: st
   const original = JSON.stringify(context);
   if (original.length <= intentLimit) return original;
 
+  // The legacy PR-body cap can cut between the halves of a Unicode character.
+  const originalBody = input.pullRequest?.body;
+  if (originalBody && pullRequest?.body && originalBody.length > pullRequest.body.length) {
+    const last = pullRequest.body.length - 1;
+    if (originalBody.codePointAt(last)! > 0xffff) pullRequest.body = pullRequest.body.slice(0, last);
+  }
+
+  const serialize = () => JSON.stringify({
+    pullRequest: populatedIntentRecord(pullRequest && { ...pullRequest, linkedIssue: populatedIntentRecord(linkedIssue) }),
+    reviewerTask: populatedIntentRecord(reviewerTask),
+    authorIntent: context.authorIntent,
+  });
   const fields: [Record<string, unknown> | undefined, string][] = [
     [linkedIssue, "body"], [reviewerTask, "body"], [pullRequest, "body"],
     [reviewerTask, "acceptanceCriteria"], [linkedIssue, "acceptanceCriteria"],
-    [linkedIssue, "title"], [pullRequest, "title"],
+    [linkedIssue, "title"], [pullRequest, "title"], [context, "authorIntent"],
   ];
+  const removed: { parent: Record<string, unknown>; key: string; value: unknown }[] = [];
   for (const [parent, key] of fields) {
     if (!parent || parent[key] === undefined) continue;
-    const value = parent[key];
+    removed.push({ parent, key, value: parent[key] });
     parent[key] = undefined;
-    const withoutField = JSON.stringify(context);
-    if (withoutField.length > intentLimit) continue;
-    if (typeof value !== "string" && !Array.isArray(value)) return withoutField;
-    return fitIntentPrefix(value, prefix => {
-      parent[key] = prefix;
-      return JSON.stringify(context);
-    }, withoutField);
+    if (serialize().length <= intentLimit) break;
   }
-  return fitIntentPrefix(input.authorIntent ?? "", prefix => JSON.stringify({ authorIntent: prefix }), "{}");
+  for (const { parent, key, value } of removed.reverse()) {
+    restoreIntentField(serialize, parent, key, value);
+  }
+  return serialize();
 }
 
 export function normalizeElementSources(value: unknown): ElementSource[] | undefined {

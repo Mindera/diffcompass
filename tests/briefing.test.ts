@@ -212,6 +212,15 @@ test("long reviewer tasks preserve the author statement and PR description", () 
   expect(task.startsWith(saved.reviewerTask.body)).toBe(true);
 });
 
+test("an overflowing intent keeps whole Unicode characters at the PR body cap", () => {
+  const prefix = "p".repeat(9999);
+  const pullRequest = { title: "Receipts", body: prefix + "🌱" };
+  const saved = JSON.parse(briefingIntent({ pullRequest, reviewerTask: { body: "t".repeat(20000) } }));
+  expect(saved.pullRequest.body).toBe(prefix);
+  expect(saved.reviewerTask.body.length).toBeGreaterThan(0);
+  expect(briefingIntent({ pullRequest })).toBe(JSON.stringify({ pullRequest: { ...pullRequest, body: pullRequest.body.slice(0, 10000) } }));
+});
+
 test("intent retains complete acceptance criteria while shortening an oversized list", () => {
   const acceptanceCriteria = Array.from({ length: 20 }, (_, n) => ({ id: String(n), text: "x".repeat(4000) }));
   const intent = briefingIntent({ reviewerTask: { acceptanceCriteria }, authorIntent: "Keep receipts" });
@@ -219,6 +228,58 @@ test("intent retains complete acceptance criteria while shortening an oversized 
   const saved = JSON.parse(intent);
   expect(saved.authorIntent).toBe("Keep receipts");
   expect(saved.reviewerTask.acceptanceCriteria).toEqual(acceptanceCriteria.slice(0, 5));
+});
+
+test("unused space after keeping whole criteria restores both bodies and the longest escaped issue prefix", () => {
+  const criteria = Array.from({ length: 10 }, (_, i) => ({ id: `criterion-${i}`, text: "x".repeat(3000) }));
+  const taskBody = "Check sort order for overdue invoices.";
+  const prBody = "P".repeat(2000);
+  const issueBody = '🌱"\n'.repeat(1000);
+  const authorIntent = "Show overdue invoices first.";
+  const intent = briefingIntent({
+    pullRequest: { title: "Invoice order", body: prBody, linkedIssue: { title: "Sort invoices", body: issueBody, acceptanceCriteria: criteria } },
+    reviewerTask: { body: taskBody }, authorIntent,
+  });
+  const saved = JSON.parse(intent);
+  expect(saved.authorIntent).toBe(authorIntent);
+  expect(saved.pullRequest.linkedIssue.acceptanceCriteria).toEqual(criteria.slice(0, 7));
+  expect(saved.pullRequest.body).toBe(prBody);
+  expect(saved.reviewerTask.body).toBe(taskBody);
+  const retained = saved.pullRequest.linkedIssue.body;
+  expect(retained.length).toBeGreaterThan(0);
+  const points = Array.from(issueBody);
+  const count = Array.from(retained).length;
+  expect(retained).toBe(points.slice(0, count).join(""));
+  expect(intent.length).toBeLessThanOrEqual(24000);
+  saved.pullRequest.linkedIssue.body += points[count];
+  expect(JSON.stringify(saved).length).toBeGreaterThan(24000);
+});
+
+test("a short PR title still fits beside a nearly full author statement", () => {
+  const authorIntent = "A".repeat(23944);
+  const intent = briefingIntent({
+    pullRequest: { title: "R", linkedIssue: { title: "I" } },
+    reviewerTask: { body: "T".repeat(500) }, authorIntent,
+  });
+  expect(JSON.parse(intent)).toEqual({ pullRequest: { title: "R" }, authorIntent });
+});
+
+test("overflow restores reviewer criteria before the PR description and reviewer text", () => {
+  const large = Array.from({ length: 10 }, (_, i) => ({ id: String(i), text: "x".repeat(3000) }));
+  const small = [{ id: "task", text: "t".repeat(500) }];
+  const body = "p".repeat(4000);
+  const intent = briefingIntent({
+    pullRequest: { title: "Review", body, linkedIssue: { title: "Scope", acceptanceCriteria: large } },
+    reviewerTask: { acceptanceCriteria: small, body: "Lower priority" }, authorIntent: "Order the list.",
+  });
+  const saved = JSON.parse(intent);
+  expect(saved.pullRequest.linkedIssue.acceptanceCriteria).toEqual(large.slice(0, 7));
+  expect(saved.reviewerTask.acceptanceCriteria).toEqual(small);
+  expect(saved.pullRequest.body.length).toBeGreaterThan(0);
+  expect(saved.pullRequest.body.length).toBeLessThan(body.length);
+  expect(body.startsWith(saved.pullRequest.body)).toBe(true);
+  expect(saved.reviewerTask.body).toBeUndefined();
+  expect(intent.length).toBe(24000);
 });
 
 test("offline reader is inserted after bundled scripts containing HTML boundary strings", () => {
