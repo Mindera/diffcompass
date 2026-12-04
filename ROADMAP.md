@@ -1,6 +1,6 @@
 # Roadmap
 
-Canonical delivery state for v2.6.3, including the v2.1.0 feature baseline
+Canonical delivery state for v2.6.4, including the v2.1.0 feature baseline
 and the changes below.
 [README](README.md#run) gives entry points,
 [the feature catalogue](docs/features.md) describes them, and
@@ -10,11 +10,23 @@ retains earlier milestones.
 
 ## Released baseline
 
-The latest release is [v2.6.3](https://github.com/Mindera/diffcompass/releases/tag/v2.6.3).
+The latest release is [v2.6.4](https://github.com/Mindera/diffcompass/releases/tag/v2.6.4).
 The additions below are included. Tours, text/word diffs, Symbol Peek,
 conversations, findings, checkpoints, exports, dry runs, Archify maps and blast
 radius are already released. Static maps are not execution traces; dry runs
 are simulations.
+
+## Released in v2.6.4
+
+- Briefing and tour writers trace callers and guards before describing behavior
+  or asking a review question. Briefing sections lead with their main point and
+  label inferred reasons for a change.
+- Preserve the author's stated intent in long reviews and keep each retained
+  acceptance criterion intact.
+- Let attached agents pass complete bridge events to workers in private files
+  with `diffcompass bridge next --save-dir`.
+- Reopen older reviews whose saved planning notes exceeded the limit when a
+  glossary warning was appended.
 
 ## Released in v2.6.3
 
