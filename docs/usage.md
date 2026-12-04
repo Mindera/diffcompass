@@ -146,7 +146,9 @@ diagrams, and findings start enabled; disabling one skips its generation work.
 
 The launching agent must keep serving authenticated bridge events; invoking the
 CLI alone does not provide a responder. The bundled skill documents the
-long-lived watcher, bounded polling fallback, and response schemas.
+bounded polls, the persistent watcher and response schemas.
+
+For one bounded poll, use `diffcompass bridge next --url URL --token-file TOKEN_FILE --after SEQUENCE --wait-ms 50000 --save-dir EVENT_DIRECTORY`. Each claimed event is saved intact in a private file. The command prints its identifiers, kind (for prompts) and absolute file path so a coordinator can hand it to a worker. Use a private directory for each review and remove it after the terminal acknowledgement. A partial save exits 1 and lists both successes and failures. A failed terminal save includes the complete decision and comments under `failed[].event`. Plain `next` prints the full events.
 
 - `--mode changes` opens the diff immediately without generating a briefing or
   tour. The attached agent remains available for questions and feedback.

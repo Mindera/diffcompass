@@ -34,8 +34,14 @@ console.log(diffPath ? '{"dryRunPlans":[]}' : 'Follow-up answer.');
     await writeFile(runner, `
 import { TourAgent } from ${JSON.stringify(new URL("../src/agent.ts", import.meta.url).pathname)};
 const directory = process.env.FIXTURE_ROOT;
-const agent = new TourAgent(directory, { adapterId: 'copilot', modelId: 'auto' });
 const comparison = { repositoryRoot: directory, repositoryName: 'fixture', base: 'main', mergeBase: 'base', head: 'head', files: [], patch: await Bun.file(directory + '/expected.diff').text() };
+const agent = new TourAgent(directory, { adapterId: 'copilot', modelId: 'auto' }, undefined, undefined, (activity, attachment) => {
+  if (activity.kind === 'review.question') {
+    if (attachment) throw Error('Unexpected question attachment');
+  } else if (attachment?.name !== 'review.diff' || attachment.content !== comparison.patch) {
+    throw Error('The activity observer did not receive the complete diff attachment');
+  }
+});
 const outline = { callFlows: [], flows: [] };
 const first = await agent.generateDryRunPlans(comparison, outline);
 const resumed = await agent.generateDryRunPlans(comparison, outline);

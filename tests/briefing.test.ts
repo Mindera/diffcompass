@@ -184,7 +184,102 @@ test("author intent from an intent file is additive and absent intent keeps the 
   const stated = "Changed tests: checkout.test.ts covers fractional discounts because rounding regressed.";
   expect(JSON.parse(briefingIntent({ authorIntent: stated })).authorIntent).toBe(stated);
   expect(briefingFingerprint(comparison, briefingIntent({ authorIntent: stated }))).not.toBe(briefingFingerprint(comparison, "{}"));
-  expect(briefingIntent({ authorIntent: "x".repeat(30000) }).length).toBe(24000);
+  const authorOnly = briefingIntent({ authorIntent: "x".repeat(30000) });
+  expect(authorOnly.length).toBe(24000);
+  expect(JSON.parse(authorOnly).authorIntent).toBe("x".repeat(24000 - '{"authorIntent":""}'.length));
+});
+
+test("saved intent keeps the original serialization and fingerprint when it fits", () => {
+  const acceptanceCriteria = [{ id: "criterion-1", text: "Keep the receipt" }];
+  const intent = briefingIntent({
+    pullRequest: { title: "Receipt", body: "Print it", linkedIssue: { title: "Copies", acceptanceCriteria } },
+    reviewerTask: { body: "Check the receipt", acceptanceCriteria }, authorIntent: 'Keep "paper"\nreceipts',
+  });
+  expect(intent).toBe(String.raw`{"pullRequest":{"title":"Receipt","body":"Print it","linkedIssue":{"title":"Copies","acceptanceCriteria":[{"id":"criterion-1","text":"Keep the receipt"}]}},"reviewerTask":{"body":"Check the receipt","acceptanceCriteria":[{"id":"criterion-1","text":"Keep the receipt"}]},"authorIntent":"Keep \"paper\"\nreceipts"}`);
+  expect(briefingFingerprint({ ...comparison, mergeBase: "a".repeat(40), sourceTree: "b".repeat(40), files: [] }, intent))
+    .toBe("f3a23b190d5e252cae615ccf3d2c3524a1dc15bc600f8d2221b7198bbf37d457");
+});
+
+test("long reviewer tasks preserve the author statement and PR description", () => {
+  const authorIntent = 'Keep "paper"\nreceipts', task = '🌱"\n'.repeat(7500), body = "p".repeat(9000);
+  const intent = briefingIntent({ pullRequest: { title: "Receipt", body }, reviewerTask: { body: task }, authorIntent });
+  expect(intent.length).toBeLessThanOrEqual(24000);
+  const saved = JSON.parse(intent);
+  expect(saved.authorIntent).toBe(authorIntent);
+  expect(saved.pullRequest.body).toBe(body);
+  expect(saved.reviewerTask.body.length).toBeGreaterThan(0);
+  expect(saved.reviewerTask.body.length).toBeLessThan(task.length);
+  expect(task.startsWith(saved.reviewerTask.body)).toBe(true);
+});
+
+test("an overflowing intent keeps whole Unicode characters at the PR body cap", () => {
+  const prefix = "p".repeat(9999);
+  const pullRequest = { title: "Receipts", body: prefix + "🌱" };
+  const saved = JSON.parse(briefingIntent({ pullRequest, reviewerTask: { body: "t".repeat(20000) } }));
+  expect(saved.pullRequest.body).toBe(prefix);
+  expect(saved.reviewerTask.body.length).toBeGreaterThan(0);
+  expect(briefingIntent({ pullRequest })).toBe(JSON.stringify({ pullRequest: { ...pullRequest, body: pullRequest.body.slice(0, 10000) } }));
+});
+
+test("intent retains complete acceptance criteria while shortening an oversized list", () => {
+  const acceptanceCriteria = Array.from({ length: 20 }, (_, n) => ({ id: String(n), text: "x".repeat(4000) }));
+  const intent = briefingIntent({ reviewerTask: { acceptanceCriteria }, authorIntent: "Keep receipts" });
+  expect(intent.length).toBeLessThanOrEqual(24000);
+  const saved = JSON.parse(intent);
+  expect(saved.authorIntent).toBe("Keep receipts");
+  expect(saved.reviewerTask.acceptanceCriteria).toEqual(acceptanceCriteria.slice(0, 5));
+});
+
+test("unused space after keeping whole criteria restores both bodies and the longest escaped issue prefix", () => {
+  const criteria = Array.from({ length: 10 }, (_, i) => ({ id: `criterion-${i}`, text: "x".repeat(3000) }));
+  const taskBody = "Check sort order for overdue invoices.";
+  const prBody = "P".repeat(2000);
+  const issueBody = '🌱"\n'.repeat(1000);
+  const authorIntent = "Show overdue invoices first.";
+  const intent = briefingIntent({
+    pullRequest: { title: "Invoice order", body: prBody, linkedIssue: { title: "Sort invoices", body: issueBody, acceptanceCriteria: criteria } },
+    reviewerTask: { body: taskBody }, authorIntent,
+  });
+  const saved = JSON.parse(intent);
+  expect(saved.authorIntent).toBe(authorIntent);
+  expect(saved.pullRequest.linkedIssue.acceptanceCriteria).toEqual(criteria.slice(0, 7));
+  expect(saved.pullRequest.body).toBe(prBody);
+  expect(saved.reviewerTask.body).toBe(taskBody);
+  const retained = saved.pullRequest.linkedIssue.body;
+  expect(retained.length).toBeGreaterThan(0);
+  const points = Array.from(issueBody);
+  const count = Array.from(retained).length;
+  expect(retained).toBe(points.slice(0, count).join(""));
+  expect(intent.length).toBeLessThanOrEqual(24000);
+  saved.pullRequest.linkedIssue.body += points[count];
+  expect(JSON.stringify(saved).length).toBeGreaterThan(24000);
+});
+
+test("a short PR title still fits beside a nearly full author statement", () => {
+  const authorIntent = "A".repeat(23944);
+  const intent = briefingIntent({
+    pullRequest: { title: "R", linkedIssue: { title: "I" } },
+    reviewerTask: { body: "T".repeat(500) }, authorIntent,
+  });
+  expect(JSON.parse(intent)).toEqual({ pullRequest: { title: "R" }, authorIntent });
+});
+
+test("overflow restores reviewer criteria before the PR description and reviewer text", () => {
+  const large = Array.from({ length: 10 }, (_, i) => ({ id: String(i), text: "x".repeat(3000) }));
+  const small = [{ id: "task", text: "t".repeat(500) }];
+  const body = "p".repeat(4000);
+  const intent = briefingIntent({
+    pullRequest: { title: "Review", body, linkedIssue: { title: "Scope", acceptanceCriteria: large } },
+    reviewerTask: { acceptanceCriteria: small, body: "Lower priority" }, authorIntent: "Order the list.",
+  });
+  const saved = JSON.parse(intent);
+  expect(saved.pullRequest.linkedIssue.acceptanceCriteria).toEqual(large.slice(0, 7));
+  expect(saved.reviewerTask.acceptanceCriteria).toEqual(small);
+  expect(saved.pullRequest.body.length).toBeGreaterThan(0);
+  expect(saved.pullRequest.body.length).toBeLessThan(body.length);
+  expect(body.startsWith(saved.pullRequest.body)).toBe(true);
+  expect(saved.reviewerTask.body).toBeUndefined();
+  expect(intent.length).toBe(24000);
 });
 
 test("offline reader is inserted after bundled scripts containing HTML boundary strings", () => {
@@ -206,7 +301,10 @@ test("Briefing questions persist frozen evidence and follow-ups keep it after re
     const asking = session.ask("Why this boundary?", undefined, { stepId: null, briefingContext: request });
     const event = (await session.bridge!.eventsAfter(0, 1000)).find(e => e.type === "agent.prompt");
     if (!event || event.type !== "agent.prompt") throw new Error("Missing question prompt");
-    expect(event.prompt).toContain("Frozen Briefing context"); expect(event.prompt).not.toContain("Current tour step:");
+    expect(event.prompt).toContain("Frozen Briefing context");
+    expect(event.prompt).toContain("selected passages, elements and saved evidence");
+    expect(event.prompt).toContain("no current tour stop");
+    expect(event.prompt).not.toContain("Current tour step:");
     await session.bridge!.respond(event.id, "The formatter owns presentation."); await session.bridge!.ack(event.id); await asking;
     const original = session.messages[0]!;
     expect(original.stepId).toBeUndefined(); expect(original.briefingContext?.items[0]?.evidence[0]?.quote).toContain("export function receipt");

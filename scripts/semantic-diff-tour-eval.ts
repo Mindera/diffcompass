@@ -2,11 +2,13 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { TourAgent } from "../src/agent.ts";
 import { loadComparison } from "../src/git.ts";
 import { runProcess } from "../src/process.ts";
 import { SEMANTIC_ENGINE } from "../src/semantic-diff.ts";
 import { syntaxContextForTourStep } from "../src/semantic-diff-tour.ts";
+import { enumValue, parseAgentSelection } from "../src/validation.ts";
 import type { AgentRunActivity, AgentSelection, GitComparison, TourOutline, TourStep } from "../src/types.ts";
 
 interface Case {
@@ -129,27 +131,35 @@ const cases: Case[] = [
   },
 ];
 
-const argv = process.argv.slice(2);
-const mode = argv[0];
-if (!["--prepare", "--run"].includes(mode ?? "") || !argv[1]) throw new Error("Usage: bun scripts/semantic-diff-tour-eval.ts --prepare|--run /absolute/artifact-directory [case-id ...]");
-const artifactRoot = resolve(argv[1]!);
-const selected = argv.length > 2 ? cases.filter((value) => argv.slice(2).includes(value.id)) : cases;
-if (!selected.length) throw new Error("No matching evaluation cases.");
+const [mode, destination, ...args] = process.argv.slice(2);
+if ((mode !== "--prepare" && mode !== "--run") || !destination) throw new Error("Usage: bun scripts/semantic-diff-tour-eval.ts --prepare|--run DIRECTORY [--adapter NAME] [--model ID] [--effort LEVEL] [case-id ...]");
+const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+  adapter: { type: "string", default: "codex" }, model: { type: "string", default: "default" }, effort: { type: "string" },
+} });
+const adapterId = enumValue(values.adapter, "--adapter", ["codex", "claude", "copilot", "gemini"]);
+const selection: AgentSelection = {
+  adapterId, modelId: values.model,
+  reasoningEffort: parseAgentSelection({ reasoningEffort: values.effort ?? (adapterId === "codex" ? "medium" : undefined) }).reasoningEffort,
+};
+const artifactRoot = resolve(destination);
+for (const id of positionals) if (!cases.some(fixture => fixture.id === id)) throw new Error(`Unknown evaluation case: ${id}`);
+const selected = positionals.length ? cases.filter(fixture => positionals.includes(fixture.id)) : cases;
 await mkdir(artifactRoot, { recursive: true });
 const git = async (root: string, ...args: string[]) => (await runProcess(["git", ...args], root)).stdout.trim();
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const writeJSON = (path: string, value: unknown) => writeFile(path, JSON.stringify(value, null, 2) + "\n");
 const evidenceFrom = (prompt: string) => JSON.parse(prompt.split("<tour-syntax-evidence>\n")[1]!.split("\n</tour-syntax-evidence>")[0]!);
-const selection: AgentSelection = { adapterId: "codex", modelId: "default", reasoningEffort: "medium" };
 const checkout = resolve(import.meta.dir, "..");
+const sources = ["src/agent.ts", "src/tour-grounding.ts", "src/tour-reading.ts", "src/semantic-diff-tour.ts", "src/semantic-diff.ts", "src/comparison-source.ts", "src/git.ts"];
+if (await Bun.file(join(checkout, "src/plain-writing.ts")).exists()) sources.push("src/plain-writing.ts");
 await writeJSON(join(artifactRoot, `${mode.slice(2)}-environment.json`), {
   startedAt: new Date().toISOString(), cwd: process.cwd(), checkout,
   branch: await git(checkout, "branch", "--show-current"), head: await git(checkout, "rev-parse", "HEAD"),
   dirtyFiles: await git(checkout, "status", "--short"), engine: SEMANTIC_ENGINE,
-  selection, modelNote: "Configured CLI default; resolved model must be verified separately, not inferred.",
-  cliVersion: (await runProcess(["codex", "--version"], checkout)).stdout.trim(),
+  selection, modelNote: selection.modelId === "default" ? "Configured CLI default; verify the resolved model separately." : undefined,
+  cliVersion: (await runProcess([adapterId, "--version"], checkout)).stdout.trim(),
   harnessHash: digest(await readFile(import.meta.filename, "utf8")),
-  sourceHashes: Object.fromEntries(await Promise.all(["src/agent.ts", "src/tour-grounding.ts", "src/semantic-diff-tour.ts", "src/semantic-diff.ts", "src/comparison-source.ts", "src/git.ts"].map(async (path) => [path, digest(await readFile(join(checkout, path), "utf8"))]))),
+  sourceHashes: Object.fromEntries(await Promise.all(sources.map(async path => [path, digest(await readFile(join(checkout, path), "utf8"))]))),
   scope: "Human-authored fixed tour stops; real production explanation calls. No planner, browser, statistical A/B or compiler evaluation.",
 });
 let failures = 0;
@@ -198,7 +208,11 @@ for (const fixture of selected) {
   const beforeLiveHash = digest(await readFile(join(repositoryRoot, fixture.path), "utf8"));
   const beforeStatus = await git(repositoryRoot, "status", "--porcelain=v1", "--untracked-files=all");
   let activity: AgentRunActivity | undefined;
-  const agent = new TourAgent(repositoryRoot, selection, undefined, undefined, (event) => { activity = event; });
+  let patchAttachment: { name: string; sha256: string } | undefined;
+  const agent = new TourAgent(repositoryRoot, selection, undefined, undefined, (event, attachment) => {
+    activity = event;
+    if (attachment && !patchAttachment) patchAttachment = { name: attachment.name, sha256: digest(attachment.content) };
+  });
   agent.useComparison(comparison);
   console.log(`RUNNING ${fixture.id}`);
   const started = Date.now();
@@ -207,27 +221,31 @@ for (const fixture of selected) {
     const reply = await agent.explainStep(step, ordered.length - 1, ordered.length, outline);
     if (!activity || activity.promptTruncated) throw new Error("Evaluation did not capture the full production prompt");
     const evidence = evidenceFrom(activity.prompt);
+    let patchDelivery: "inline" | "attachment" | "missing" = "missing";
+    if (patchAttachment?.name === "review.diff" && patchAttachment.sha256 === digest(comparison.patch)) patchDelivery = "attachment";
+    else if (activity.prompt.includes(comparison.patch)) patchDelivery = "inline";
     const afterLiveHash = digest(await readFile(join(repositoryRoot, fixture.path), "utf8"));
     const afterStatus = await git(repositoryRoot, "status", "--porcelain=v1", "--untracked-files=all");
-    await writeFile(join(directory, "response.md"), reply.value + "\n");
+    const prose = [reply.value.summary, reply.value.detail].filter(Boolean).join("\n\n").trim();
+    const words = prose.split(/\s+/).length;
+    await writeJSON(join(directory, "response.json"), reply.value);
     await writeFile(join(directory, "prompt.txt"), activity.prompt);
     await writeJSON(join(directory, "result.json"), {
       completedAt: new Date().toISOString(), durationMs: Date.now() - started,
-      selection, continuation: agent.continuation(), evidence, activity,
+      selection, continuation: agent.continuation(), evidence, activity, patchDelivery, patchAttachment,
       checks: {
         expectedEvidenceStatus: evidence.status === fixture.expectedStatus,
-        capturedPatchIncluded: activity.prompt.includes(comparison.patch),
+        capturedPatchIncluded: patchDelivery !== "missing",
         liveFileUnchanged: beforeLiveHash === afterLiveHash,
         repositoryStatusUnchanged: beforeStatus === afterStatus,
-        words: reply.value.trim().split(/\s+/).length,
-        paragraphs: reply.value.trim().split(/\n\s*\n/).length,
-        endsWithNext: /select next when ready[.!]?$/i.test(reply.value.trim()),
+        words,
+        paragraphs: prose.split(/\n\s*\n/).length,
       },
       beforeLiveHash, afterLiveHash, review: fixture.review,
       note: "Checks are mechanics/format only. Accuracy and clarity require human review against input.json and comparison.diff.",
     });
-    if (evidence.status !== fixture.expectedStatus || beforeLiveHash !== afterLiveHash || beforeStatus !== afterStatus) throw new Error("Evidence or fixture integrity check failed; inspect result.json");
-    console.log(`COMPLETED ${fixture.id}: ${Math.round((Date.now() - started) / 1000)}s, ${reply.value.trim().split(/\s+/).length} words`);
+    if (patchDelivery === "missing" || evidence.status !== fixture.expectedStatus || beforeLiveHash !== afterLiveHash || beforeStatus !== afterStatus) throw new Error("Evidence or fixture integrity check failed; inspect result.json");
+    console.log(`COMPLETED ${fixture.id}: ${Math.round((Date.now() - started) / 1000)}s, ${words} words`);
   } catch (error) {
     failures++;
     await writeJSON(join(directory, "error.json"), { message: error instanceof Error ? error.message : String(error), durationMs: Date.now() - started, activity });

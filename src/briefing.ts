@@ -28,6 +28,7 @@ export interface BriefingDocument {
 export interface BriefingSelection { blockId: string; elementId?: string; quote?: string }
 export interface BriefingQuestionRequest { documentId: string; items: BriefingSelection[] }
 export interface BriefingQuestionContext { documentId: string; fingerprint: string; title: string; items: Array<BriefingSelection & { label: string; text: string; evidence: BriefingEvidence[] }> }
+const intentLimit = 24_000;
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const record = (v: unknown): v is Record<string, any> => Boolean(v && typeof v === "object" && !Array.isArray(v));
 const str = (v: unknown, max = 128): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= max;
@@ -61,7 +62,7 @@ export function validAnchor(a: unknown): a is SequenceSourceAnchor {
 export function validBriefingDocument(value: unknown): value is BriefingDocument {
   if (!validBriefingProposal(value)) return false;
   const v = value as unknown as Record<string, any>;
-  if (!record(v) || v.version !== 1 || !id(v.id) || !str(v.createdAt) || !/^[a-f0-9]{64}$/.test(v.fingerprint) || !/^[a-f0-9]{64}$/.test(v.comparisonId) || !["authored", "overview"].includes(v.mode) || typeof v.intent !== "string" || v.intent.length > 24000 || !Array.isArray(v.evidence) || !Array.isArray(v.diagrams) || v.diagrams.length > 24) return false;
+  if (!record(v) || v.version !== 1 || !id(v.id) || !str(v.createdAt) || !/^[a-f0-9]{64}$/.test(v.fingerprint) || !/^[a-f0-9]{64}$/.test(v.comparisonId) || !["authored", "overview"].includes(v.mode) || typeof v.intent !== "string" || v.intent.length > intentLimit || !Array.isArray(v.evidence) || !Array.isArray(v.diagrams) || v.diagrams.length > 24) return false;
   if (!v.evidence.every((e: any) => typeof e.available === "boolean" && validAnchor(e as unknown) && ["code", "document"].includes(e.kind) && (!e.available || /^[a-f0-9]{40,64}$/.test(e.blob)) && (e.diff === undefined || validBriefingDiff(e.diff)))) return false;
   const evidence = new Set(v.evidence.map((e: any) => e.id)), diagrams = new Set<string>();
   for (const d of v.diagrams) {
@@ -79,10 +80,73 @@ export function validBriefingDocument(value: unknown): value is BriefingDocument
   return (v.sections as NarrativeSection[]).every(s => s.blocks.every(b => b.kind === "diagram" ? diagrams.has(b.diagramId) : b.kind === "source" ? evidence.has(b.evidenceId) : true));
 }
 
+function populatedIntentRecord(record: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  return record && Object.values(record).some(value => value !== undefined) ? record : undefined;
+}
+
+function restoreIntentField(serialize: () => string, parent: Record<string, unknown>, key: string, value: unknown): void {
+  parent[key] = value;
+  if (serialize().length <= intentLimit) return;
+
+  parent[key] = undefined;
+  if (typeof value !== "string" && !Array.isArray(value)) return;
+  const items = typeof value === "string" ? Array.from(value) : value;
+  let low = 1;
+  let high = items.length - 1;
+  let best: string | unknown[] | undefined;
+  while (low <= high) {
+    const count = Math.floor((low + high) / 2);
+    const itemsToKeep = items.slice(0, count);
+    const prefix = typeof value === "string" ? itemsToKeep.join("") : itemsToKeep;
+    parent[key] = prefix;
+    if (serialize().length <= intentLimit) {
+      best = prefix;
+      low = count + 1;
+    } else {
+      high = count - 1;
+    }
+  }
+  parent[key] = best;
+}
+
 export function briefingIntent(input: { pullRequest?: { title: string; body?: string; linkedIssue?: unknown }; reviewerTask?: unknown; authorIntent?: string }): string {
   const issue = record(input.pullRequest?.linkedIssue) ? input.pullRequest.linkedIssue : undefined;
   const task = record(input.reviewerTask) ? input.reviewerTask : undefined;
-  return JSON.stringify({ pullRequest: input.pullRequest ? { title: input.pullRequest.title, body: input.pullRequest.body?.slice(0, 10000), linkedIssue: issue ? { title: issue.title, body: issue.body, acceptanceCriteria: issue.acceptanceCriteria } : undefined } : undefined, reviewerTask: task ? { body: task.body, acceptanceCriteria: task.acceptanceCriteria } : undefined, authorIntent: input.authorIntent }).slice(0, 24000);
+  const linkedIssue = issue && { title: issue.title, body: issue.body, acceptanceCriteria: issue.acceptanceCriteria };
+  const pullRequest = input.pullRequest && { title: input.pullRequest.title, body: input.pullRequest.body?.slice(0, 10000), linkedIssue };
+  const reviewerTask = task && { body: task.body, acceptanceCriteria: task.acceptanceCriteria };
+  const context = { pullRequest, reviewerTask, authorIntent: input.authorIntent };
+  const original = JSON.stringify(context);
+  if (original.length <= intentLimit) return original;
+
+  // The legacy PR-body cap can cut between the halves of a Unicode character.
+  const originalBody = input.pullRequest?.body;
+  if (originalBody && pullRequest?.body && originalBody.length > pullRequest.body.length) {
+    const last = pullRequest.body.length - 1;
+    if (originalBody.codePointAt(last)! > 0xffff) pullRequest.body = pullRequest.body.slice(0, last);
+  }
+
+  const serialize = () => JSON.stringify({
+    pullRequest: populatedIntentRecord(pullRequest && { ...pullRequest, linkedIssue: populatedIntentRecord(linkedIssue) }),
+    reviewerTask: populatedIntentRecord(reviewerTask),
+    authorIntent: context.authorIntent,
+  });
+  const fields: [Record<string, unknown> | undefined, string][] = [
+    [linkedIssue, "body"], [reviewerTask, "body"], [pullRequest, "body"],
+    [reviewerTask, "acceptanceCriteria"], [linkedIssue, "acceptanceCriteria"],
+    [linkedIssue, "title"], [pullRequest, "title"], [context, "authorIntent"],
+  ];
+  const removed: { parent: Record<string, unknown>; key: string; value: unknown }[] = [];
+  for (const [parent, key] of fields) {
+    if (!parent || parent[key] === undefined) continue;
+    removed.push({ parent, key, value: parent[key] });
+    parent[key] = undefined;
+    if (serialize().length <= intentLimit) break;
+  }
+  for (const { parent, key, value } of removed.reverse()) {
+    restoreIntentField(serialize, parent, key, value);
+  }
+  return serialize();
 }
 
 export function normalizeElementSources(value: unknown): ElementSource[] | undefined {
@@ -96,9 +160,11 @@ export function normalizeElementSources(value: unknown): ElementSource[] | undef
   });
 }
 
+export const TITLE_PROMPT = `The title must make the concrete change understandable on its own: name what becomes possible, changes, or is prevented. Start it with a verb. Prefer "Show completed challenges on the profile" to "Reactive summary architecture". When the change does several things, name the outcome they share or the most important one instead of listing them. Prefer "Keep uploads going after a failed attempt" to "Upload queue, retry policy and progress bar". For internal changes, name the concrete technical outcome; do not invent a user-facing benefit or claim a guarantee the evidence does not establish. Do not use a generic topic or artifact list as the title.`;
+
 export const BRIEFING_PROMPT = `Also return briefingProposal, a concise, outcome-first reading document. Schema: {title,sections:[{id,title,blocks:[{id,kind:"prose",text,basis:"stated"|"observed"|"inferred"}|{id,kind:"diagram",diagramId}|{id,kind:"example",text,language}|{id,kind:"source",evidenceId}]}],evidence:[{id,path,side:"old"|"new",startLine,endLine,quote}]}.
-The title must make the concrete change understandable on its own: name what becomes possible, changes, or is prevented. Prefer "Show completed challenges on the profile" to "Reactive summary architecture". For internal changes, name the concrete technical outcome; do not invent a user-facing benefit or claim a guarantee the evidence does not establish. Do not use a generic topic or artifact list as the title.
-Open with a short prose paragraph explaining the outcome and the relevant before-to-after difference. Establish why it matters using supplied author intent; when intent is absent, describe observed behavior and label any inferred rationale explicitly. Place a decisive diff in the opening section for code changes. Then follow how the implementation achieves that outcome, weaving a concrete scenario and design decisions into that same story where they clarify it. Finish with meaningful boundaries or tradeoffs. Choose section titles that advance the explanation, rather than categories of artifacts. Scale the story to the change; these are reading principles, not mandatory sections. Text is plain text, not Markdown; basis is metadata, not a repeated prose heading.
+${TITLE_PROMPT}
+Open with a short prose paragraph explaining the outcome and the relevant before-to-after difference. The first sentence of every section states its main point. Establish why it matters using supplied author intent; when intent is absent, describe observed behavior and label any inferred rationale explicitly. Place a decisive diff in the opening section for code changes. Then follow how the implementation achieves that outcome, weaving a concrete scenario and design decisions into that same story where they clarify it. Finish with meaningful boundaries or tradeoffs. When a fact matters to the story, follow the relevant caller or guard in the captured source. Describe the behavior that code establishes. If the source supports only a narrower claim, make that claim. Keep descriptions of your reading and tools out of the briefing. When you infer a reason, put it in a prose block with basis set to inferred. Section titles are short labels of at most six words that name the section's subject, such as "Retry policy" or "Upload progress". A section title is never a sentence, a claim or a punchline. Put the claim in the section's first sentence. Avoid generic artifact categories such as "Files changed" or "Tests". Scale the story to the change; these are reading principles, not mandatory sections. Text is plain text, not Markdown; basis is metadata, not a repeated prose heading.
 Weave short, exact source blocks into the explanation at the point they substantiate a claim. All implementation code is displayed as a unified before-and-after diff, derived from the captured comparison. Cite the decisive changed range on either side; the reader includes the corresponding replacement and surrounding context. Do not duplicate the same change as separate before and after blocks or author diff markers in the quote. For code changes, show the first useful diff early; do not hide all code in citations or the inspector. Prefer a complete small function or decisive branch, usually 3–12 lines. Use illustrative examples for inputs and outcomes, not standalone implementation code. Documentation-only changes can use documentary excerpts instead. Include evidence entries for every source block.
 Choose diagrams by the question they answer: responsibility boundaries, request ordering, state transitions, data relationships, calls, or domain concepts. Introduce each diagram with the specific relationship it explains and connect it to the nearby code and the next narrative step. Supporting six diagram families does not mean using all six. Never append a diagram gallery, stack unrelated maps, or repeat the same explanation in multiple diagram types. A small change may need only a few paragraphs and one excerpt, with no diagram. No findings dashboard, review effort, checklist, question form, or explanation of the review UI in the story.
 For each diagram used in the story, bind the components or steps supported by inspected source through elementSources, messageSources, or diagramSources below. Reuse the same focused excerpts as the surrounding narrative where appropriate. Nearby source blocks alone do not create diagram bindings. Keep external or otherwise unverified elements explicitly unbound; do not invent evidence to fill them in.

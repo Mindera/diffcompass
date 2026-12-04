@@ -21,7 +21,7 @@ A hunk of the captured comparison whose every changed line is shown in an excerp
 _Avoid_: covered hunk, reviewed hunk (reviewing is the reader's act).
 
 **Intent source**:
-The origin of a stated reason for a change: the pull request description, its linked issue or the reviewer task. Commit messages are not an intent source. A reason with no intent source is inference.
+The origin of a stated reason for a change: the pull request description, its linked issue, the reviewer task or an author statement passed with `--intent-file`. Commit messages are not an intent source. A reason with no intent source is inference.
 _Avoid_: context, rationale (the rationale is the reason, not where it came from).
 
 ## Relationships

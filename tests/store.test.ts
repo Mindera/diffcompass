@@ -83,6 +83,27 @@ test("persists bounded reading metadata and rejects malformed related anchors, n
   }
 });
 
+test("recovers only the historical 21-note glossary warning when loading a saved review", async () => {
+  const path = await temporaryStateFile();
+  const session = persistedSession();
+  const route = Array.from({ length: 20 }, (_, i) => `Route note ${i + 1}`);
+  const oldWarning = "Domain maps were omitted because their glossary evidence or scope could not be verified.";
+  session.outline!.planningNotes = [...route, oldWarning];
+  await savePersistedSession(path, session);
+  const recovered = await loadPersistedSession(path);
+  expect(recovered.outline!.planningNotes).toEqual([...route.slice(0, 19), oldWarning]);
+  await savePersistedSession(path, recovered);
+  expect(await loadPersistedSession(path)).toEqual(recovered);
+
+  for (const notes of [
+    [...route, "Extra note"], [oldWarning, ...route], [...route, oldWarning + "!"], [...route, "Extra", oldWarning],
+    ...[7, "", " ", "x".repeat(2001)].map(invalid => [...route.slice(0, 19), invalid, oldWarning]),
+  ]) {
+    await writeFile(path, JSON.stringify({ ...session, outline: { ...session.outline, planningNotes: notes } }));
+    await expect(loadPersistedSession(path)).rejects.toThrow("invalid schema");
+  }
+});
+
 test("persists a complete session atomically and with owner-only permissions where supported", async () => {
   const path = await temporaryStateFile();
   const expected = persistedSession();

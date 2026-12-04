@@ -17,6 +17,8 @@ test("the attached-agent skill defaults to bounded polling and scopes continuous
 
 test("the attached-agent skill documents authoritative event and anchor shapes", async () => {
   const skill = await readFile(join(root, "skills/diffcompass/SKILL.md"), "utf8");
+  expect(skill).toContain("With `bridge next --save-dir`, the worker");
+  expect(skill).toContain("`bridge watch` prints the full event JSON directly to stdout");
   expect(skill).toContain("event's own JSON and complete prompt in full");
   expect(skill).toContain("{ path, side, startLine, endLine }");
   expect(skill).toContain("not `{ path, side, line }`");
@@ -37,15 +39,8 @@ test("the attached-agent skill offers author intent for ordinary branch tours", 
   const skill = await readFile(join(root, "skills/diffcompass/SKILL.md"), "utf8");
   expect(skill).toContain("[--media ABSOLUTE_MEDIA_PATH ...] [--intent-file ABSOLUTE_INTENT_PATH]");
   expect(skill).toContain("pass it with `--intent-file`");
-});
-
-test("the attached-agent skill keeps reviewer conversations concise, contextual, and scoped", async () => {
-  const skill = await readFile(join(root, "skills/diffcompass/SKILL.md"), "utf8");
-  expect(skill).toContain("Lead with the direct answer and default to a concise response");
-  expect(skill).toContain("preceding reviewer conversation");
-  expect(skill).toContain("Once the reviewer clarifies the intended scope, follow that clarification");
-  expect(skill).toContain("without substituting a preferred implementation or relitigating the choice");
-  expect(skill).toContain("Do not narrate tool limitations or offer unrelated follow-up work");
+  expect(skill).toContain("without it, every reason the Briefing gives is inference");
+  expect(skill).toContain("never invent one");
 });
 
 test("the attached-agent skill isolates tour framing and requires conceptual phase layers", async () => {
@@ -53,7 +48,7 @@ test("the attached-agent skill isolates tour framing and requires conceptual pha
   expect(skill).toContain("fresh first-time reading of the selected base-to-tip or working-tree comparison");
   expect(skill).toContain("Ignore prior chat, caller implementation history, remembered iterations");
   expect(skill).toContain('use `fork_turns="none"`');
-  expect(skill).toContain("provide only the authoritative event prompt plus the repository path");
+  expect(skill).toContain("provide nothing beyond the items listed above");
   expect(skill).toContain("do not let implementation chat or earlier agent");
   expect(skill).toContain("work become tour evidence");
   expect(skill).toContain("ordered conceptual layers");
@@ -73,15 +68,20 @@ test("the attached-agent skill resolves feedback without inventing edits or unre
   expect(skill).toContain("report independently discovered issues separately");
 });
 
-test("the attached-agent skill requires behavioral evidence for optional tour questions", async () => {
+test("the coordinator delegates saved prompts and the worker owns its lease", async () => {
   const skill = await readFile(join(root, "skills/diffcompass/SKILL.md"), "utf8");
-  expect(skill).toContain("Apply this check to outline objectives and summaries as well as stop explanations");
-  expect(skill).toContain("Review questions are optional, never a quota");
-  expect(skill).toContain("A type or\nrenderer branch alone does not establish a reachable transition");
-  expect(skill).toContain("Explain an already-settled answer instead");
-  expect(skill).toContain("distinguish planned transitions from implemented\nrendering");
+  const worker = await readFile(join(root, "skills/diffcompass/WORKER.md"), "utf8");
+  expect(skill).toContain("--save-dir EVENT_DIRECTORY");
+  expect(skill).toContain("prints a compact listing in its place");
+  expect(skill).toContain("Send no progress for a failed prompt");
+  expect(skill).toContain("failed[].event");
+  expect(skill).toContain("bridgeTerminalEvent");
+  expect(skill).toContain("[WORKER.md](WORKER.md)");
+  expect(worker).toContain("From now on you own the heartbeat");
+  expect(worker).toContain("before you read the event file");
+  expect(worker).toContain("bridge refresh");
+  expect(worker).toContain("--verification-file VERIFICATION_FILE");
 });
-
 
 test("the attached-agent skill offers explicit changes, briefing-only, and tour launches", async () => {
   const skill = await readFile(join(root, "skills/diffcompass/SKILL.md"), "utf8");

@@ -24,12 +24,16 @@ test("line conversations persist and follow-ups retain their original phase cont
     const asking = session.ask("Why two?", undefined, { anchor, contextPaths: ["app.ts"] });
     const [prompt] = await session.bridge!.eventsAfter(7, 1000);
     if (!prompt || prompt.type !== "agent.prompt") throw new Error("Expected question");
+    expect(prompt.prompt).toContain("isolated proposal workspace");
+    expect(prompt.prompt).toContain("If you made the requested edits, tell the reviewer the proposal is ready for Apply or Reject");
+    expect(prompt.prompt).toContain("Answer informational questions directly");
     expect(prompt.prompt).toContain("Captured code: const changed = 2;");
     expect(prompt.prompt).toContain("Additional repository files selected by the reviewer:");
     expect(prompt.prompt).toContain("File: app.ts");
     await session.bridge!.respond(prompt.id, "Two is the fixture value.");
     await session.bridge!.ack(prompt.id);
     const first = await asking;
+    expect(session.activities).toHaveLength(0);
     const root = first.messages[0]!;
     expect(root.threadId).toBe(root.id);
     expect(root.anchor).toEqual(anchor);
@@ -580,6 +584,25 @@ test("attached sessions optionally display the caller model and effort", async (
     includeDryRuns: true,
     includeArchify: false,
   });
+});
+
+test.each([
+  ["opus-example", "claude", "opus-example"],
+  ["claude-example-1", "claude", "default"],
+  [undefined, "codex", "default"],
+])("caller model %s selects local fallback %s", async (callerModel, adapterId, modelId) => {
+  const { repository, stateFile } = await repositoryFixture();
+  const model = (id: string) => ({ id, label: id, isDefault: id === "default", reasoningEfforts: ["high" as const] });
+  const session = await ReviewSession.create(repository, undefined, {
+    stateFile, attached: true, callerModel, callerReasoningEffort: "high",
+    agentAdapters: [
+      { id: "claude", label: "Claude", modelDiscovery: "aliases", models: [model("default"), model("opus-example")] },
+      { id: "codex", label: "Codex", modelDiscovery: "catalog", models: [model("default")] },
+    ],
+  });
+  const internals = session as unknown as { selection?: unknown; resolveFallbackSelection(): unknown };
+  internals.selection = session.snapshot().agentSelection;
+  expect(internals.resolveFallbackSelection()).toMatchObject({ adapterId, modelId, reasoningEffort: "high" });
 });
 
 test("session defaults can disable findings, reject a browser override, and survive resume", async () => {

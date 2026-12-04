@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { TourAgent } from "../src/agent.ts";
 import { BriefingAuditValidationError, parseBriefingAudit } from "../src/briefing-audit.ts";
-import type { BriefingDocument, BriefingProposal } from "../src/briefing.ts";
+import { BRIEFING_PROMPT, TITLE_PROMPT, type BriefingDocument, type BriefingProposal } from "../src/briefing.ts";
+import { TOUR_BEHAVIOR_GROUNDING } from "../src/tour-grounding.ts";
+import { PLAIN_WRITING_PROMPT } from "../src/plain-writing.ts";
 import { DEFAULT_REVIEW_POLICY } from "../src/config.ts";
 import type { GitComparison, ReviewFlow, TourOutline } from "../src/types.ts";
 
@@ -97,9 +99,35 @@ test("initial briefing generation waits for a separate review and repairs invali
   expect(prompts).toHaveLength(3);
   expect(prompts[1]).toContain("reviewing the causal completeness");
   expect(prompts[1]).toContain("captured-tree");
+  expect(prompts[1]).toContain("explain the gap in the audit decision's reason");
+  expect(prompts[1]).toContain("Limit the revised briefing to behavior supported by the available source");
   expect(prompts[2]).toContain("source quote does not match summary.ts:1");
   expect(result.value.flows[0]!.mermaid).toBe(repaired.mermaid);
   expect(result.receipts).toEqual(["generation", "review"]);
+});
+
+test("production analysis and tour planning give each writer the relevant prose rules", async () => {
+  const prompts: string[] = [];
+  const agent = new TourAgent(comparison.repositoryRoot, selection, { async send(prompt) {
+    prompts.push(prompt);
+    throw new Error("prompt captured");
+  } });
+  await expect(agent.createAnalysis(comparison, DEFAULT_REVIEW_POLICY)).rejects.toThrow("prompt captured");
+  await expect(agent.createTourSteps(comparison, outline())).rejects.toThrow("prompt captured");
+  expect(prompts).toHaveLength(2);
+  for (const prompt of prompts) {
+    expect(prompt).toContain(TOUR_BEHAVIOR_GROUNDING);
+    expect(prompt.split(PLAIN_WRITING_PROMPT)).toHaveLength(2);
+  }
+  expect(prompts[0]).toContain(TITLE_PROMPT);
+  expect(BRIEFING_PROMPT).toContain(TITLE_PROMPT);
+  expect(TITLE_PROMPT).toContain('Prefer "Keep uploads going after a failed attempt" to "Upload queue, retry policy and progress bar"');
+  expect(prompts[0]).toContain("The reviewer reads it at the top of the review, and later writers receive it as the purpose of the tour");
+  expect(prompts[0]).toContain("at most three short sentences");
+  expect(prompts[0]).toContain("one short note per step");
+  expect(prompts[0]).toContain("Group steps on longer journeys to keep at most 20 planning notes");
+  expect(prompts[0]).not.toContain("Record the journey in summary");
+  expect(prompts[1]).toContain("every objective to one direct sentence");
 });
 
 test("Briefing regeneration reviews sequences without changing the tour's flows", async () => {
@@ -110,6 +138,15 @@ test("Briefing regeneration reviews sequences without changing the tour's flows"
   } });
   const result = await agent.regenerateBriefing(comparison, original, { diagrams: [] } as unknown as BriefingDocument, "");
   expect(prompts).toHaveLength(2);
+  for (const prompt of prompts) {
+    expect(prompt.split(PLAIN_WRITING_PROMPT)).toHaveLength(2);
+    expect(prompt).toContain("short labels of at most six words");
+    expect(prompt).toContain("A section title is never a sentence, a claim or a punchline");
+    expect(prompt).toContain("Put the claim in the section's first sentence");
+    expect(prompt).toContain("follow the relevant caller or guard in the captured source");
+    expect(prompt).toContain("with basis set to inferred");
+    expect(prompt).not.toContain("Choose section titles that advance the explanation");
+  }
   expect(result.value.flows[0]!.mermaid).toBe(repaired.mermaid);
   expect(original.flows[0]!.mermaid).toBe(incomplete.mermaid);
 });

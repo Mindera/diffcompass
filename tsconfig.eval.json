@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["scripts/semantic-diff-tour-eval.ts", "src/tree-sitter-runtime.d.ts"]
+}

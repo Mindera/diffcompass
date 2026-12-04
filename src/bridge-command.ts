@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { lstat, mkdir, open, rename, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+
 interface BridgeOptions {
   command?: "context" | "next" | "watch" | "respond" | "ack" | "renew" | "progress" | "refresh";
   url?: string;
@@ -8,6 +12,7 @@ interface BridgeOptions {
   leaseId?: string;
   file?: string;
   verificationFile?: string;
+  saveDir?: string;
 }
 
 function parseBridgeOptions(args: string[]): BridgeOptions {
@@ -27,9 +32,11 @@ function parseBridgeOptions(args: string[]): BridgeOptions {
     else if (arg === "--lease" && value) options.leaseId = value;
     else if (arg === "--file" && value) options.file = value;
     else if (arg === "--verification-file" && value) options.verificationFile = value;
+    else if (arg === "--save-dir" && value) options.saveDir = value;
     else throw new Error(`Unknown or incomplete option: ${arg}`);
     index += 1;
   }
+  if (options.saveDir && command !== "next") throw new Error("--save-dir is only supported by bridge next.");
   return options;
 }
 
@@ -53,6 +60,66 @@ function bridgeEvents(value: unknown): unknown[] {
   return events;
 }
 
+async function prepareEventDirectory(path: string): Promise<string> {
+  const directory = resolve(path);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const info = await lstat(directory);
+  if (!info.isDirectory()) throw new Error("--save-dir must be a directory.");
+  if (process.platform !== "win32" && (info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0)) {
+    throw new Error("--save-dir must be owned by the current user and private (0700).");
+  }
+  const probe = join(directory, `.probe-${randomUUID()}`);
+  const handle = await open(probe, "wx", 0o600);
+  try {
+    await handle.close();
+  } finally {
+    await rm(probe);
+  }
+  return directory;
+}
+
+async function writeEventFile(file: string, event: unknown): Promise<void> {
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  const handle = await open(temporary, "wx", 0o600);
+  try {
+    await handle.writeFile(JSON.stringify(event)).finally(() => handle.close());
+    await rename(temporary, file);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
+async function saveBridgeEvents(directory: string, batch: unknown[]) {
+  const events = [];
+  const failed = [];
+  for (const raw of batch) {
+    const event = (raw ?? {}) as Record<string, unknown>;
+    const entry = {
+      sequence: typeof event.sequence === "number" ? event.sequence : undefined,
+      id: typeof event.id === "string" ? event.id : undefined,
+      leaseId: typeof event.leaseId === "string" ? event.leaseId : undefined,
+      type: typeof event.type === "string" ? event.type : undefined,
+      ...(event.type === "agent.prompt" && typeof event.kind === "string" ? { kind: event.kind } : {}),
+    };
+    try {
+      if (entry.sequence === undefined || !Number.isSafeInteger(entry.sequence) || entry.sequence < 1) {
+        throw new Error("Missing or invalid event sequence.");
+      }
+      const file = join(directory, `event-${entry.sequence}.json`);
+      await writeEventFile(file, raw);
+      events.push({ ...entry, file });
+    } catch (error) {
+      failed.push({
+        ...entry,
+        error: error instanceof Error ? error.message : "Could not save event.",
+        ...(event.type === "review.closed" ? { event: raw } : {}),
+      });
+    }
+  }
+  return failed.length ? { events, failed } : { events };
+}
+
 export async function runBridgeCommand(args: string[]): Promise<number> {
   const options = parseBridgeOptions([...args]);
   if (!options.command) {
@@ -60,8 +127,17 @@ export async function runBridgeCommand(args: string[]): Promise<number> {
     return 0;
   }
   let result: unknown;
+  let status = 0;
   if (options.command === "context") result = await bridgeRequest(options, "/api/bridge/context");
-  else if (options.command === "next") result = await bridgeRequest(options, `/api/bridge/events?after=${options.after}&waitMs=${options.waitMs}`);
+  else if (options.command === "next") {
+    const directory = options.saveDir && await prepareEventDirectory(options.saveDir);
+    result = await bridgeRequest(options, `/api/bridge/events?after=${options.after}&waitMs=${options.waitMs}`);
+    if (directory) {
+      const listing = await saveBridgeEvents(directory, bridgeEvents(result));
+      result = listing;
+      if (listing.failed?.length) status = 1;
+    }
+  }
   else if (options.command === "watch") {
     do {
       result = await bridgeRequest(options, `/api/bridge/events?after=${options.after}&waitMs=${options.waitMs}`);
@@ -82,5 +158,5 @@ export async function runBridgeCommand(args: string[]): Promise<number> {
     result = await bridgeRequest(options, "/api/bridge/refresh", { method: "POST", body: JSON.stringify({ eventId: options.eventId, leaseId: options.leaseId, verification }) });
   }
   console.log(JSON.stringify(result, null, 2));
-  return 0;
+  return status;
 }
