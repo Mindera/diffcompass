@@ -29,7 +29,7 @@ Launch the requested review mode with `--attached` so generated content and revi
    | --- | --- | --- |
    | Diff and comments, without a briefing or tour | `--mode changes` | None; open immediately and serve reviewer questions |
    | Briefing only | `--mode briefing` | Shared analysis, diagrams and verified Briefing; no tour steps, explanations or findings audit |
-   | Briefing and guided code tour | `--mode tour` | Shared analysis, then independent Briefing and tour preparation, plus findings when enabled |
+   | Briefing and guided code tour | `--mode tour` | Open the verified Briefing, then prepare tour stops and any enabled findings while the reviewer reads |
 
    Pass the mode explicitly. All three support `--attached --open`, `--media`, `--intent-file`, and the `pr` command. Do not upgrade a request for just a diff or briefing into a full tour. In briefing mode, Start tour is an explicit later action that reuses the completed Briefing and analysis. `--start-tour` remains an alias for `--mode tour`; do not combine it with another mode. Resume retains the saved launch mode unless an explicit mode overrides it, and does not discard existing content.
 
@@ -120,9 +120,9 @@ the coordinator rather than processing that batch serially:
 3. Keep the coordinator polling with bounded `bridge next` calls while workers
    inspect the repository.
    A reviewer question must start immediately even while one or more future tour
-   stops are being prepared. Initial preparation also fans out into independent
-   Briefing and tour-step prompts after shared analysis. Process these concurrently;
-   do not wait for tour steps or findings before answering the Briefing request.
+   stops are being prepared. With `--open`, answer the shared analysis and Briefing
+   prompts as they arrive. The CLI opens the verified Briefing before requesting
+   tour stops or findings. Keep polling while the reviewer reads.
    The server normally requests up to the configured
    prepare-ahead window in parallel; do not wait for stop N before starting N+1.
 4. Bound the worker pool to five concurrent prompts. This covers the maximum

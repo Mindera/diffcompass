@@ -7,17 +7,18 @@ export function browserCommand(reviewUrl: string, platform = process.platform): 
 }
 
 export async function prepareAndOpenReviewPage(
-  automaticTour: Promise<unknown> | undefined,
+  briefing: Promise<unknown> | undefined,
   reviewUrl: string,
-  dependencies: {
+  options: {
     platform?: NodeJS.Platform;
     open?: (command: string[]) => void;
+    afterOpenAttempt?: () => void;
     reportError?: (message: string) => void;
   } = {},
 ): Promise<boolean> {
-  const reportError = dependencies.reportError ?? console.error;
+  const reportError = options.reportError ?? console.error;
   try {
-    await automaticTour;
+    await briefing;
   } catch (error) {
     reportError(`Could not prepare the briefing: ${error instanceof Error ? error.message : String(error)}`);
     reportError("The browser was not opened because the briefing is not ready. Inspect the running review URL or retry preparation after resolving the error.");
@@ -25,13 +26,15 @@ export async function prepareAndOpenReviewPage(
   }
 
   try {
-    const command = browserCommand(reviewUrl, dependencies.platform);
-    (dependencies.open ?? ((argv) => {
+    const command = browserCommand(reviewUrl, options.platform);
+    (options.open ?? ((argv) => {
       Bun.spawn(argv, { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
     }))(command);
     return true;
   } catch (error) {
     reportError(`Could not open the browser automatically: ${error instanceof Error ? error.message : String(error)}`);
     return false;
+  } finally {
+    options.afterOpenAttempt?.();
   }
 }

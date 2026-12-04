@@ -120,6 +120,27 @@ test("briefing failure does not roll back completed steps; retry only authors br
   expect(f.session.outline?.preparation?.briefing).toBe("ready");
 });
 
+test("a failed automatic briefing keeps the requested tour available for retry", async () => {
+  const f = await fixture();
+  const preparing = f.session.prepareLaunchBriefing("tour");
+  await until(() => f.requests.some(p => p.includes("Return only the briefingProposal")));
+  f.briefing.reject(new Error("Briefing unavailable"));
+  await expect(preparing).rejects.toThrow("Briefing unavailable");
+  expect(f.session.outline?.preparation).toMatchObject({ briefing: "failed", steps: "pending" });
+  expect(f.requests.some(p => p.includes("Prepare tour steps from"))).toBe(false);
+
+  f.retryBriefing();
+  const retry = f.session.startTour();
+  f.briefing.resolve(JSON.stringify(proposal));
+  f.steps.resolve(JSON.stringify({ phases }));
+  f.explanation.resolve("The exported value is two.");
+  f.findings.resolve('{"candidateDecisions":[],"findings":[]}');
+  await retry;
+  await until(() => f.session.outline?.preparation?.steps === "ready");
+  expect(f.session.outline?.preparation?.briefing).toBe("ready");
+  expect(f.requests.filter(p => p.includes("Prepare shared change analysis"))).toHaveLength(1);
+});
+
 for (const action of ["refresh", "close", "dispose"] as const) test(`late preparation cannot publish after ${action}`, async () => {
   const f = await fixture(); const starting = f.session.startTour(selection).catch(error => error);
   await until(() => f.requests.some(p => p.includes("Return only the briefingProposal")));

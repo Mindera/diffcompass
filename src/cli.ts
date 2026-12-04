@@ -378,14 +378,19 @@ if (session.bridge) {
   process.on("SIGTERM", () => shutdown(undefined, true));
 }
 
-const automaticPreparation = launchMode === "tour" ? session.startTour()
-  : launchMode === "briefing" ? session.startBriefing() : undefined;
+function reportPreparationError(error: unknown) {
+  console.error(`Could not prepare the ${launchMode} automatically: ${error instanceof Error ? error.message : String(error)}`);
+}
 
 if (options.open) {
-  await prepareAndOpenReviewPage(automaticPreparation, reviewUrl);
-  if (deferReviewUrl) console.log(`DiffCompass: ${reviewUrl}`);
-} else if (automaticPreparation) {
-  void automaticPreparation.catch((error) => {
-    console.error(`Could not prepare the ${launchMode} automatically: ${error instanceof Error ? error.message : String(error)}`);
+  const briefing = launchMode === "changes" ? undefined : session.prepareLaunchBriefing(launchMode);
+  await prepareAndOpenReviewPage(briefing, reviewUrl, {
+    afterOpenAttempt() {
+      if (launchMode === "tour") void session.startTour().catch(reportPreparationError);
+    },
   });
+  if (deferReviewUrl) console.log(`DiffCompass: ${reviewUrl}`);
+} else if (launchMode !== "changes") {
+  const preparation = launchMode === "tour" ? session.startTour() : session.startBriefing();
+  void preparation.catch(reportPreparationError);
 }

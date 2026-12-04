@@ -153,8 +153,8 @@ long-lived watcher, bounded polling fallback, and response schemas.
 - `--mode briefing` prepares shared analysis, diagrams and the verified briefing,
   with no tour stops, explanations or findings audit. Start tour later to reuse
   that analysis and briefing, and run findings if enabled.
-- `--mode tour` prepares a briefing and tour. The briefing opens as soon as its
-  source evidence is ready; tour preparation and findings continue in the background.
+- With `--mode tour --open`, the browser opens as soon as the briefing and its
+  source evidence are ready. The CLI then requests the tour stops and any enabled findings.
 - Modes work with ordinary reviews and `diffcompass pr`. `--start-tour` remains
   an alias for `--mode tour` and cannot be combined with another mode. New
   `--attached --open` launches default to tour; other launches default to changes.

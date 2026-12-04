@@ -10,7 +10,16 @@ const cli = join(import.meta.dir, "../src/cli.ts");
 const selection = { adapterId: "attached" as const, modelId: "current-session", includeArchitecture: false, includeCallFlows: false, includeFlows: false, includeAdaptiveDiagrams: false, includeDryRuns: false, includeArchify: false, includeFindings: false };
 const phases = [{ id: "value", title: "Change value", summary: "The result becomes two.", fileChanges: [{ path: "app.ts", summary: "Changes the exported value from one to two. Consumers receive two." }], steps: [{ id: "value-step", title: "Return two", objective: "The exported value becomes two.", anchor: { path: "app.ts", side: "new", startLine: 1, endLine: 1 } }] }];
 const analysis = { title: "Return two", summary: "Consumers receive two instead of one.", phases: [], flows: [], callFlows: [], findings: [], structuralBlastRadii: [], structuralAnalysisOmissionReason: "No callable declarations changed." };
-const proposal = { title: "Return two", sections: [{ id: "outcome", title: "The value becomes two", blocks: [{ id: "text", kind: "prose", text: "Consumers now receive two.", basis: "observed" }] }], evidence: [] };
+const proposal = {
+  title: "Return two",
+  sections: [{
+    id: "outcome", title: "The value becomes two", blocks: [
+      { id: "text", kind: "prose", text: "Consumers now receive two.", basis: "observed" },
+      { id: "code", kind: "source", evidenceId: "value" },
+    ],
+  }],
+  evidence: [{ id: "value", path: "app.ts", side: "new", startLine: 1, endLine: 1, quote: "export const value = 2;" }],
+};
 
 test.skipIf(process.platform === "win32")("real CLI modes control bridge work, browser readiness, and resume without launching a desktop browser", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "diffcompass-launch-modes-")));
@@ -70,6 +79,7 @@ test.skipIf(process.platform === "win32")("real CLI modes control bridge work, b
       const saved = await loadPersistedSession(path); saved.selection = selection; await savePersistedSession(path, saved);
       const review = await start(["--resume", path, "--mode", mode]);
       let after = 0;
+      let tourPlan: { eventId: string; leaseId: string } | undefined;
       const prompts: string[] = [];
       async function replyUntil(predicate: (snapshot: any) => boolean) {
         await until(async () => {
@@ -78,9 +88,13 @@ test.skipIf(process.platform === "win32")("real CLI modes control bridge work, b
             after = Math.max(after, event.sequence);
             if (event.type !== "agent.prompt") continue;
             prompts.push(event.prompt);
+            if (event.prompt.includes("Prepare tour steps from")) {
+              expect((await review.api("/api/session")).outline.preparation.briefing).toBe("ready");
+              tourPlan = { eventId: event.id, leaseId: event.leaseId };
+              continue;
+            }
             const message = event.prompt.includes("Prepare shared change analysis") ? JSON.stringify(analysis)
               : event.prompt.includes("Return only the briefingProposal") ? JSON.stringify(proposal)
-              : event.prompt.includes("Prepare tour steps from") ? JSON.stringify({ phases })
               : "The exported value is two.";
             await review.api("/api/bridge/respond", true, { eventId: event.id, leaseId: event.leaseId, message });
           }
@@ -89,8 +103,18 @@ test.skipIf(process.platform === "win32")("real CLI modes control bridge work, b
         });
       }
       expect(await readFile(opened, "utf8").catch(() => undefined)).toBeUndefined();
-      await replyUntil(s => s.outline?.preparation?.briefing === "ready" && (mode === "briefing" || s.outline.preparation.steps === "ready"));
+      await replyUntil(s => s.outline?.preparation?.briefing === "ready");
       await until(async () => await readFile(opened, "utf8").catch(() => undefined));
+      const atOpen = await review.api("/api/session");
+      expect(atOpen.outline.briefing.title).toBe(proposal.title);
+      expect(atOpen.outline.briefing.evidence[0]).toMatchObject({ id: "value", available: true, quote: "export const value = 2;" });
+      expect(atOpen.outline.phases).toHaveLength(0);
+      expect(atOpen.outline.preparation.steps).toBe(mode === "tour" ? "pending" : "disabled");
+      if (mode === "tour") {
+        await replyUntil(() => Boolean(tourPlan));
+        await review.api("/api/bridge/respond", true, { ...tourPlan, message: JSON.stringify({ phases }) });
+        await replyUntil(s => s.outline?.preparation?.steps === "ready");
+      }
       expect(prompts.some(p => p.includes("Prepare tour steps from"))).toBe(mode === "tour");
       const snapshot = await review.api("/api/session");
       expect(snapshot.launchMode).toBe(mode);
@@ -103,6 +127,36 @@ test.skipIf(process.platform === "win32")("real CLI modes control bridge work, b
       const { events } = await resumed.api(`/api/bridge/events?after=${after}`, true);
       expect(events.filter((e: any) => e.type === "agent.prompt")).toEqual([]);
       await resumed.stop();
+
+      if (mode === "tour") {
+        const legacy = await loadPersistedSession(path);
+        delete legacy.outline!.preparation;
+        const steps = legacy.outline!.phases[0]!.steps;
+        steps.push({ ...steps[0]!, id: "resume-here", title: "Resume the saved stop", explanation: undefined });
+        legacy.currentStepIndex = 1;
+        await savePersistedSession(path, legacy);
+        const resumedLegacy = await start(["--resume", path]);
+        await until(async () => await readFile(opened, "utf8").catch(() => undefined));
+        const reading = await resumedLegacy.api("/api/session");
+        expect(reading.outline.briefing.id).toBe(legacy.outline!.briefing!.id);
+        expect(reading.tourState).toBe("preparing");
+        expect(reading.currentStepIndex).toBe(1);
+        expect(reading.outline.phases[0].steps[1].explanation).toBeUndefined();
+        const explanation = await until(async () => {
+          const batch = await resumedLegacy.api(`/api/bridge/events?after=${after}`, true);
+          return batch.events.find((event: any) => event.kind === "tour.explanation");
+        });
+        expect(explanation.prompt).toContain("Resume the saved stop");
+        await resumedLegacy.api("/api/bridge/respond", true, { eventId: explanation.id, leaseId: explanation.leaseId, message: "The saved stop is ready." });
+        const ready = await until(async () => {
+          const state = await resumedLegacy.api("/api/session");
+          return state.tourState === "active" ? state : undefined;
+        });
+        expect(ready.currentStepIndex).toBe(1);
+        expect(ready.outline.phases[0].steps[0].explanation).toBe(steps[0]!.explanation);
+        expect(ready.outline.phases[0].steps[1].explanation).toBe("The saved stop is ready.");
+        await resumedLegacy.stop();
+      }
     }
   } finally {
     for (const child of children) { if (child.exitCode === null) child.kill("SIGKILL"); await child.exited; }

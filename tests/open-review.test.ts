@@ -10,17 +10,31 @@ test("builds platform-specific browser commands", () => {
 test("does not open the review page when automatic preparation has no ready briefing", async () => {
   const opened: string[][] = [];
   const errors: string[] = [];
+  let startedTour = false;
 
   const openedReady = await prepareAndOpenReviewPage(Promise.reject(new Error("invalid optional diagram")), "http://review.test", {
     platform: "darwin",
     open: (command) => opened.push(command),
+    afterOpenAttempt: () => { startedTour = true; },
     reportError: (message) => errors.push(message),
   });
 
   expect(opened).toEqual([]);
   expect(openedReady).toBe(false);
+  expect(startedTour).toBe(false);
   expect(errors[0]).toContain("invalid optional diagram");
   expect(errors[1]).toContain("briefing is not ready");
+});
+
+test("a ready tour continues when the system browser cannot open", async () => {
+  const events: string[] = [];
+  const opened = await prepareAndOpenReviewPage(Promise.resolve(), "http://review.test", {
+    open: () => { events.push("open"); throw new Error("Browser unavailable"); },
+    reportError: message => events.push(message),
+    afterOpenAttempt: () => events.push("tour"),
+  });
+  expect(opened).toBe(false);
+  expect(events).toEqual(["open", "Could not open the browser automatically: Browser unavailable", "tour"]);
 });
 
 test("opens only after automatic preparation resolves", async () => {
