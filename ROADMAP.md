@@ -1,6 +1,6 @@
 # Roadmap
 
-Canonical delivery state for v2.6.2, including the v2.1.0 feature baseline
+Canonical delivery state for v2.6.3, including the v2.1.0 feature baseline
 and the changes below.
 [README](README.md#run) gives entry points,
 [the feature catalogue](docs/features.md) describes them, and
@@ -10,11 +10,19 @@ retains earlier milestones.
 
 ## Released baseline
 
-Latest release: [v2.6.2](https://github.com/Mindera/diffcompass/releases/tag/v2.6.2).
+The latest release is [v2.6.3](https://github.com/Mindera/diffcompass/releases/tag/v2.6.3).
 The additions below are included. Tours, text/word diffs, Symbol Peek,
 conversations, findings, checkpoints, exports, dry runs, Archify maps and blast
 radius are already released. Static maps are not execution traces; dry runs
 are simulations.
+
+## Released in v2.6.3
+
+- Open agent-requested tours as soon as the briefing and its source evidence
+  are ready. The agent prepares tour stops and any enabled findings while the
+  reviewer reads.
+- On resume, open an older tour's saved briefing while the agent prepares the
+  stop where the reviewer left off.
 
 ## Released in v2.6.2
 
