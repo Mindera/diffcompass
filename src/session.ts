@@ -959,6 +959,17 @@ export class ReviewSession {
     if (session.outline?.briefing) {
       await captureBriefingDiffs(session.comparison, session.outline.briefing);
       await captureBriefingDiagrams(session.outline.briefing, session.outline.archifyArtifacts);
+      // Older tours have no preparation status. The briefing can open while their saved stop resumes.
+      if (!session.outline.preparation && session.launchMode === "tour" && session.status === "open") {
+        const steps = tourSteps(session.outline);
+        if (!(steps[session.currentStepIndex] ?? steps[0])?.explanation) {
+          session.outline.preparation = {
+            id: crypto.randomUUID(), comparisonId: diffSourceIdentity(session.comparison),
+            briefing: "ready", steps: "pending",
+            findings: session.selection?.includeFindings !== false && session.reviewPolicy.findings.enabled ? "ready" : "disabled",
+          };
+        }
+      }
     }
     if (defaults.screenshots?.length) {
       if (!defaults.stateFile) throw new ReviewError("Screenshots require persisted review session storage.");
@@ -1709,7 +1720,12 @@ export class ReviewSession {
     return this.prepareReview("briefing", selection);
   }
 
-  private async prepareReview(mode: "briefing" | "tour", selection?: Partial<AgentSelection>) {
+  prepareLaunchBriefing(requestedMode: "briefing" | "tour") {
+    // Record the requested tour so the page can show progress and retry it after a briefing failure.
+    return this.prepareReview("briefing", undefined, requestedMode);
+  }
+
+  private async prepareReview(prepareNow: "briefing" | "tour", selection?: Partial<AgentSelection>, requestedMode = prepareNow) {
     return this.serialize(async () => {
       const before = this.captureMutableState();
       const terminalEpoch = this.terminalEpoch;
@@ -1753,8 +1769,8 @@ export class ReviewSession {
           this.ensureOpen();
           generated.value.preparation = {
             id: crypto.randomUUID(), comparisonId: diffSourceIdentity(this.comparison),
-            briefing: "pending", steps: mode === "tour" ? "pending" : "disabled",
-            findings: mode === "tour" && this.selection?.includeFindings !== false && this.reviewPolicy.findings.enabled ? "pending" : "disabled",
+            briefing: "pending", steps: requestedMode === "tour" ? "pending" : "disabled",
+            findings: requestedMode === "tour" && this.selection?.includeFindings !== false && this.reviewPolicy.findings.enabled ? "pending" : "disabled",
           };
           this.outline = generated.value;
           this.currentStepIndex = -1;
@@ -1765,8 +1781,8 @@ export class ReviewSession {
         } else if (tourSteps(this.outline).length && (this.currentStepIndex < 0 || this.currentStepIndex >= tourSteps(this.outline).length)) {
           this.currentStepIndex = 0;
         }
-        if (this.outline.preparation) return await this.prepareReadingExperiences(comparisonGeneration, mode);
-        if (mode === "briefing") {
+        if (this.outline.preparation) return await this.prepareReadingExperiences(comparisonGeneration, prepareNow, requestedMode);
+        if (prepareNow === "briefing") {
           if (!this.outline.briefing) {
             this.outline.briefing = await buildBriefing(this.comparison, this.outline, this.briefingIntent());
             this.revision += 1; operationRevision = this.revision;
@@ -1828,26 +1844,26 @@ export class ReviewSession {
     });
   }
 
-  private async prepareReadingExperiences(generation: number, mode: "briefing" | "tour") {
+  private async prepareReadingExperiences(generation: number, prepareNow: "briefing" | "tour", requestedMode: "briefing" | "tour") {
     const preparation = this.outline!.preparation!;
     const id = preparation.id;
     // A failure becomes visible when saved, just before its worker settles.
-    if (preparation.steps === "failed") await this.stepPreparationTask?.catch(() => undefined);
-    if (preparation.findings === "failed") await this.findingsPreparationTask?.catch(() => undefined);
+    if (prepareNow === "tour" && preparation.steps === "failed") await this.stepPreparationTask?.catch(() => undefined);
+    if (prepareNow === "tour" && preparation.findings === "failed") await this.findingsPreparationTask?.catch(() => undefined);
     if (!this.preparationIsCurrent(id, generation)) throw new ReviewError("The shared analysis belongs to a previous comparison. Start a new review for the refreshed change.");
-    if (mode === "tour" && preparation.steps === "disabled") {
+    if (requestedMode === "tour" && preparation.steps === "disabled") {
       await this.commitPreparation(id, generation, outline => {
         outline.preparation!.steps = "pending";
         outline.preparation!.findings = this.selection?.includeFindings !== false && this.reviewPolicy.findings.enabled ? "pending" : "disabled";
       });
     }
-    if (mode === "tour" && preparation.steps !== "ready" && !this.stepPreparationTask) {
+    if (prepareNow === "tour" && preparation.steps !== "ready" && !this.stepPreparationTask) {
       await this.commitPreparation(id, generation, outline => { outline.preparation!.steps = "pending"; delete outline.preparation!.stepsError; });
       const task = this.prepareSteps(id, generation).finally(() => { if (this.stepPreparationTask === task) this.stepPreparationTask = undefined; });
       this.stepPreparationTask = task;
       void this.stepPreparationTask.catch(() => undefined);
     }
-    if (mode === "tour" && tourSteps(this.outline).length) this.scheduleFindings(id, generation);
+    if (prepareNow === "tour" && tourSteps(this.outline).length) this.scheduleFindings(id, generation);
     if (this.outline!.briefing && preparation.briefing === "ready") return this.snapshot();
     await this.commitPreparation(id, generation, outline => { outline.preparation!.briefing = "pending"; delete outline.preparation!.briefingError; });
     const worker = this.createWorkerAgent();
@@ -1884,10 +1900,11 @@ export class ReviewSession {
         outline = structuredClone(this.outline!);
       }
       this.scheduleFindings(id, generation);
-      const steps = tourSteps(outline), first = steps[0]!;
-      if (!first.explanation) {
-        const generated = await worker.explainStep(first, 0, steps.length, outline);
-        await this.commitPreparation(id, generation, current => { Object.assign(tourSteps(current)[0]!, explanationFields(generated.value)); }, generated.receipts);
+      const steps = tourSteps(outline), index = this.currentStepIndex;
+      const step = steps[index]!;
+      if (!step.explanation) {
+        const generated = await worker.explainStep(step, index, steps.length, outline);
+        await this.commitPreparation(id, generation, current => { Object.assign(tourSteps(current)[index]!, explanationFields(generated.value)); }, generated.receipts);
       }
       await this.commitPreparation(id, generation, current => { current.preparation!.steps = "ready"; });
       this.scheduleNextStepPrefetch();

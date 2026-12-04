@@ -48,11 +48,11 @@ or mark files reviewed. Briefing-only reviews prepare the shared analysis,
 diagrams, and source-backed story without generating tour stops or findings.
 You can explicitly start a tour later, reusing the completed Briefing and analysis.
 
-With **Briefing + tour**, reviews first prepare shared analysis and diagrams,
-then generate the Briefing and tour steps in parallel. The browser opens as soon
-as the Briefing and its source evidence are ready. Tour preparation and findings
-auditing continue in the background, with progress and retry controls in the
-Briefing. **Tour the code** becomes available when the first stop is ready.
+With **Briefing + tour** and `--open`, DiffCompass opens the browser as soon as
+the Briefing and its source evidence are ready. It then prepares the tour stops
+and any requested findings while you read. **Tour the code** becomes available
+when the first stop is ready. You can track progress and retry preparation
+from the Briefing.
 Interrupted preparation can resume from saved analysis without discarding the
 completed Briefing.
 The review sidebar has separate **Tour**, **Questions**, and **Comments** tabs,
