@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "playwright";
+import { loadGlobalDiffRenderer, updateGlobalDiffRenderer } from "../src/diff-preferences.ts";
 
-const child = Bun.spawn([process.execPath, "prototypes/briefing/server.ts", "--port", "0", ...process.argv.slice(2)], { stdout: "pipe", stderr: "inherit" });
+const stateHome = await mkdtemp(join(tmpdir(), "briefing-preview-prefs-"));
+const preferences = join(stateHome, "diffcompass", "sessions");
+await updateGlobalDiffRenderer(preferences, "monaco");
+const child = Bun.spawn([process.execPath, "prototypes/briefing/server.ts", "--port", "0", ...process.argv.slice(2)], {
+  stdout: "pipe", stderr: "inherit", env: { ...process.env, XDG_STATE_HOME: stateHome },
+});
 const startup = setTimeout(() => child.kill(), 30_000);
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 try {
@@ -20,6 +29,9 @@ try {
   page.on("pageerror", e => errors.push(e.message));
   page.on("request", request => { if (new URL(request.url()).origin !== new URL(url!).origin) external.push(request.url()); });
   // Legacy links must resolve to the chosen reading view, without variant controls.
+  await page.addInitScript(() => {
+    if (window === window.top) localStorage.setItem("diffcompass-diff-renderer", "current");
+  });
   await page.goto(url + "&approach=decisions");
   const payload = await (await page.request.get(new URL("/cases.json", url).href)).json();
   const caseIds: string[] = payload.cases.map((item: { id: string }) => item.id);
@@ -27,10 +39,19 @@ try {
   const [firstCase, secondCase] = caseIds as [string, string];
   const workspace = page.locator(".lab-workspace:not([hidden])");
   await workspace.waitFor();
+  assert.equal(await page.locator("#diff-renderer").inputValue(), "monaco", "The global preference overrides stale browser storage");
+  const excerpt = workspace.locator(".briefing-excerpt:has(.briefing-code-slot)").first();
+  await excerpt.scrollIntoViewIfNeeded();
+  await excerpt.frameLocator("iframe:not([hidden])").locator(".monaco-editor").first().waitFor();
+  await page.locator("#diff-renderer").selectOption("current");
+  assert.equal(await loadGlobalDiffRenderer(preferences), "monaco", "Trying Shiki in the preview keeps the saved preference");
+  await updateGlobalDiffRenderer(preferences, "current");
+  await page.reload();
+  await workspace.waitFor();
+  assert.equal(await page.locator("#diff-renderer").inputValue(), "current");
   assert.equal(await page.getByRole("tablist", { name: "Reading approach" }).count(), 0);
   assert.equal(new URL(page.url()).hash, `#case=${firstCase}`);
   assert.equal(payload.approaches, undefined);
-  let sawDeletion = false;
   for (const item of caseIds) {
     await page.locator("#case-picker").selectOption(item);
     const captured = payload.cases.find((entry: { id: string }) => entry.id === item).document;
@@ -44,8 +65,13 @@ try {
     assert.ok(await workspace.locator(".briefing-excerpt").count() >= 3);
     assert.ok(!(await workspace.textContent())!.includes("Source unavailable"));
     await assertImplementationDiffs();
-    assert.ok(await workspace.locator('.briefing-excerpt [data-diff-kind="addition"]').count() > 0);
-    sawDeletion ||= await workspace.locator('.briefing-excerpt [data-diff-kind="deletion"]').count() > 0;
+    for (const card of await workspace.locator('.briefing-excerpt:has(.briefing-cited-code)').all()) {
+      const id = await card.getAttribute("data-evidence-id");
+      const e = captured.evidence.find((item: { id: string }) => item.id === id);
+      const lines = await card.locator(`[data-source-line]`).evaluateAll(rows => rows.map(row => [Number((row as HTMLElement).dataset.sourceLine), row.querySelector(".briefing-line-content")!.textContent]));
+      const saved = new Map(lines);
+      assert.deepEqual(e.quote.split("\n"), Array.from({ length: e.endLine - e.startLine + 1 }, (_, i) => saved.get(e.startLine + i)));
+    }
     for (const diagram of await workspace.locator(".briefing-diagram").all()) {
       if (await diagram.locator('iframe[data-briefing-diagram]').count()) {
         await diagram.scrollIntoViewIfNeeded();
@@ -83,9 +109,8 @@ try {
     await sections.last().click();
     await page.waitForFunction(id => document.querySelector('.lab-workspace:not([hidden]) [aria-current="location"]')?.getAttribute("data-briefing-section") === id, lastId);
     await sections.first().click();
-    console.log(`PASS ${item}: outcome-first story, diagrams, highlighted diffs, outline, interactions`);
+    console.log(`PASS ${item}: outcome-first story, diagrams, cited source lines, outline, interactions`);
   }
-  assert.ok(sawDeletion, "The examples must show removed code as well as additions");
   const reader = workspace.locator('.briefing-view');
   assert.equal(await reader.getByRole('button', { name: 'Evidence', exact: true }).count(), 0);
   const standardWidth = (await reader.boundingBox())!.width;
@@ -199,4 +224,7 @@ try {
   await page.locator("#evidence-sheet[open] .briefing-source code").first().waitFor();
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
   console.log("PASS reading restoration, local notes, export, case history, mobile inspection, no external requests");
-} finally { clearTimeout(startup); await browser?.close(); child.kill(); await child.exited; }
+} finally {
+  clearTimeout(startup); await browser?.close(); child.kill(); await child.exited;
+  await rm(stateHome, { recursive: true, force: true });
+}

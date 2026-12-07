@@ -1,5 +1,8 @@
 html, body { margin: 0; padding: 0; overflow: hidden; background: var(--syntax-background, #0b1017); color: #939eae; }
 .excerpt-gap { padding: 5px 12px; font: italic 11px/1.5 monospace; }
 .excerpt-editor { width: 100%; }
+.full-file-editor { height: 100vh; }
+.monaco-editor .cited-file-line { background-color: rgb(141 138 255 / 16%); }
+.monaco-editor .cited-file-gutter { border-left: 3px solid #8d8aff; }
 .monaco-editor :is(.insert-sign, .delete-sign) { justify-content: center; }
 .line-delete, .line-delete-selectable { user-select: text; }

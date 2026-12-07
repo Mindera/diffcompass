@@ -22,6 +22,7 @@ const monacoReady = () => page.waitForFunction(() => [...document.querySelectorA
 try {
   // Upgrade an existing browser-only preference without another manual switch.
   await context.addInitScript(({ key, origin }) => {
+    if (window !== window.top) return;
     if (location.origin === origin) localStorage.setItem(key, 'monaco');
     window.initialRendererPreference = localStorage.getItem(key);
   }, { key, origin: new URL(url).origin });
@@ -58,6 +59,7 @@ try {
   clean.setDefaultTimeout(20000);
   clean.on('pageerror', error => errors.push(error.message));
   await clean.addInitScript(key => {
+    if (window !== window.top) return;
     const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
     Storage.prototype.getItem = function(name) { if (name === key) throw new Error('Storage unavailable'); return get.call(this, name); };
     Storage.prototype.setItem = function(name, value) { if (name === key) throw new Error('Storage unavailable'); return set.call(this, name, value); };

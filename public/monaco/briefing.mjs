@@ -6,8 +6,9 @@ const host = parent !== window && parent.location.origin === location.origin ? p
 const models = [], editors = [];
 let disposed = false, resize, paint;
 function dispose() {
+  if (disposed) return;
   disposed = true; resize?.disconnect(); cancelAnimationFrame(paint);
-  for (const editor of editors) editor.dispose();
+  for (const { editor } of editors) editor.dispose();
   for (const model of models) model.dispose();
 }
 
@@ -20,20 +21,49 @@ async function start() {
   const monaco = window.monaco;
   const applyTheme = installSyntaxThemes(monaco, syntaxThemes, document.documentElement);
   applyTheme(payload.theme.syntax, payload.theme.light);
-  const language = monaco.languages.getLanguages().find(item => item.extensions?.some(extension => payload.path.endsWith(extension)) || item.filenames?.includes(payload.path.split("/").at(-1)))?.id || "plaintext";
+  const languageFor = path => monaco.languages.getLanguages().find(item => item.extensions?.some(extension => path.endsWith(extension)) || item.filenames?.includes(path.split("/").at(-1)))?.id || "plaintext";
   const root = document.getElementById("excerpts");
   let currentView = payload.view;
+  const readingOptions = {
+    readOnly: true, domReadOnly: true, editContext: false,
+    fontSize: 12, lineHeight: 20, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+    minimap: { enabled: false }, scrollBeyondLastLine: false, glyphMargin: false,
+    renderLineHighlight: "none", padding: { top: 8, bottom: 8 },
+  };
+  if (payload.fullFile) {
+    const { text, startLine, endLine } = payload.fullFile;
+    root.className = "full-file-editor";
+    const model = monaco.editor.createModel(text, languageFor(payload.path));
+    models.push(model);
+    const editor = monaco.editor.create(root, { ...readingOptions, model, ariaLabel: `Full file: ${payload.path}`,
+      automaticLayout: true, folding: false, wordWrap: currentView.wrap === "wrap" ? "on" : "off" });
+    editors.push({ editor });
+    const range = new monaco.Range(startLine, 1, endLine, model.getLineMaxColumn(endLine));
+    editor.createDecorationsCollection([{ range, options: { isWholeLine: true, className: "cited-file-line", linesDecorationsClassName: "cited-file-gutter" } }]);
+    editor.addCommand(monaco.KeyCode.Escape, () => host.close(), "!findWidgetVisible");
+    host.ready({ dispose, theme(value) { applyTheme(value.syntax, value.light); },
+      view(value) { editor.updateOptions({ wordWrap: value.wrap === "wrap" ? "on" : "off" }); } });
+    if (!disposed) {
+      // The parent reveals the iframe on ready. Measure its visible viewport before scrolling.
+      editor.layout();
+      editor.setPosition(range.getStartPosition());
+      editor.revealRangeInCenter(range, monaco.editor.ScrollType.Immediate);
+    }
+    return;
+  }
   function viewOptions() {
     const wrap = currentView.wrap === "wrap" ? "on" : "off";
-    return { renderSideBySide: currentView.layout === "split", wordWrap: wrap, diffWordWrap: wrap };
+    // Monaco disables wrapping on the hidden original editor in Unified.
+    // Reset that override when switching back to Split, as the Changes tab does.
+    return { renderSideBySide: currentView.layout === "split", wordWrap: wrap, diffWordWrap: wrap, wordWrapOverride2: "inherit" };
   }
   let rows = [];
   function layout() {
     cancelAnimationFrame(paint);
     paint = requestAnimationFrame(() => {
       if (disposed) return;
-      for (const editor of editors) {
-        const height = Math.max(32, editor.getModifiedEditor().getContentHeight(), editor.getOriginalEditor().getContentHeight());
+      for (const { editor, panes } of editors) {
+        const height = Math.max(32, ...panes.map(pane => pane.getContentHeight()));
         editor.getContainerDomNode().style.height = `${height}px`;
         editor.layout({ width: root.clientWidth, height });
       }
@@ -42,33 +72,40 @@ async function start() {
   }
   function segment() {
     if (!rows.length) return;
-    const before = rows.filter(row => row.kind !== "addition"), after = rows.filter(row => row.kind !== "deletion");
-    const numberWidth = Math.max(3, ...rows.flatMap(row => [String(row.oldLine ?? "").length + 1, String(row.newLine ?? "").length + 1]));
     const container = document.createElement("div"); container.className = "excerpt-editor";
     container.style.height = `${Math.max(1, rows.length) * 20 + 16}px`; root.append(container);
     const index = editors.length;
-    const original = monaco.editor.createModel(before.map(row => row.content).join("\n"), language, monaco.Uri.parse(`inmemory://briefing/${id}/${index}/before`));
-    const modified = monaco.editor.createModel(after.map(row => row.content).join("\n"), language, monaco.Uri.parse(`inmemory://briefing/${id}/${index}/after`));
-    models.push(original, modified);
-    const editor = monaco.editor.createDiffEditor(container, {
-      readOnly: true, domReadOnly: true, editContext: false, originalEditable: false, ...viewOptions(),
-      ignoreTrimWhitespace: false, useInlineViewWhenSpaceIsLimited: false, renderSideBySideInlineBreakpoint: 0,
-      originalAriaLabel: "Before source", modifiedAriaLabel: "After source",
-      fontSize: 12, lineHeight: 20, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-      minimap: { enabled: false }, renderOverviewRuler: false, overviewRulerLanes: 0,
-      scrollBeyondLastLine: false, folding: false,
-      glyphMargin: false, lineDecorationsWidth: 24, lineNumbersMinChars: numberWidth, renderLineHighlight: "none",
-      hideUnchangedRegions: { enabled: false }, renderIndicators: true, renderMarginRevertIcon: false,
+    function model(lines, suffix, path = payload.path) {
+      const result = monaco.editor.createModel(lines.map(row => row.content).join("\n"), languageFor(path), monaco.Uri.parse(`inmemory://briefing/${id}/${index}/${suffix}`));
+      models.push(result);
+      return result;
+    }
+    const options = {
+      ...readingOptions, ...viewOptions(), renderOverviewRuler: false, overviewRulerLanes: 0,
+      folding: false, lineDecorationsWidth: 12,
       scrollbar: { vertical: "hidden", horizontal: "auto", alwaysConsumeMouseWheel: false },
-      contextmenu: false, padding: { top: 8, bottom: 8 }, automaticLayout: false,
-    });
-    editor.getOriginalEditor().updateOptions({ lineNumbers: line => String(before[line - 1]?.oldLine ?? "") });
-    editor.getModifiedEditor().updateOptions({ lineNumbers: line => String(after[line - 1]?.newLine ?? "") });
-    editor.setModel({ original, modified });
-    editor.onDidUpdateDiff(layout);
-    editor.getModifiedEditor().onDidContentSizeChange(layout);
-    editor.getOriginalEditor().onDidContentSizeChange(layout);
-    editors.push(editor); rows = [];
+      contextmenu: false, automaticLayout: false,
+    };
+    let editor, panes;
+    if (rows[0].kind === "source") {
+      const first = rows[0].line;
+      editor = monaco.editor.create(container, { ...options, model: model(rows, "source"), ariaLabel: "Cited source",
+        lineNumbers: line => String(first + line - 1), lineNumbersMinChars: Math.max(3, String(rows.at(-1).line).length + 1) });
+      panes = [editor];
+    } else {
+      const before = rows.filter(row => row.kind !== "addition"), after = rows.filter(row => row.kind !== "deletion");
+      const numberWidth = Math.max(3, ...rows.flatMap(row => [String(row.oldLine ?? "").length + 1, String(row.newLine ?? "").length + 1]));
+      editor = monaco.editor.createDiffEditor(container, { ...options, lineNumbersMinChars: numberWidth, lineDecorationsWidth: 24,
+        originalEditable: false, ignoreTrimWhitespace: false, useInlineViewWhenSpaceIsLimited: false, renderSideBySideInlineBreakpoint: 0,
+        originalAriaLabel: "Before source", modifiedAriaLabel: "After source", hideUnchangedRegions: { enabled: false }, renderIndicators: true, renderMarginRevertIcon: false });
+      panes = [editor.getOriginalEditor(), editor.getModifiedEditor()];
+      panes[0].updateOptions({ lineNumbers: line => String(before[line - 1]?.oldLine ?? "") });
+      panes[1].updateOptions({ lineNumbers: line => String(after[line - 1]?.newLine ?? "") });
+      editor.setModel({ original: model(before, "before", payload.oldPath ?? payload.path), modified: model(after, "after", payload.newPath ?? payload.path) });
+      editor.onDidUpdateDiff(layout);
+    }
+    for (const pane of panes) pane.onDidContentSizeChange(layout);
+    editors.push({ editor, panes }); rows = [];
   }
   for (const row of payload.rows) {
     if (row.kind !== "meta") { rows.push(row); continue; }
@@ -80,7 +117,7 @@ async function start() {
   host.ready({ dispose, theme(value) { applyTheme(value.syntax, value.light); }, view(value) {
     if (value.layout === currentView.layout && value.wrap === currentView.wrap) return;
     currentView = value;
-    for (const editor of editors) editor.updateOptions(viewOptions());
+    for (const { editor } of editors) editor.updateOptions(viewOptions());
     layout();
   } });
   layout();

@@ -2,7 +2,6 @@
 import { createBriefingCodeRenderer, preferredBriefingRenderer } from "/briefing-code.mjs";
 (async () => {
   const get = id => document.getElementById(id);
-  get("diff-renderer").value = preferredBriefingRenderer();
   get("diff-renderer").addEventListener("change", event => {
     try { localStorage.setItem("diffcompass-diff-renderer", event.target.value); } catch { /* This page still applies the selection. */ }
   });
@@ -40,6 +39,8 @@ import { createBriefingCodeRenderer, preferredBriefingRenderer } from "/briefing
   try {
     const response = await fetch("/cases.json"); if (!response.ok) throw new Error("Captured changes could not be loaded.");
     const data = await response.json();
+    get("diff-renderer").value = preferredBriefingRenderer(data.diffRenderer);
+    get("diff-renderer").disabled = false;
     const mapStyle = getComputedStyle(document.documentElement);
     window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true, theme: "dark", maxTextSize: 12000, sequence: { useMaxWidth: true, wrap: true },
       themeCSS: `.nodeLabel, .nodeLabel p { font-family: ${mapStyle.getPropertyValue("--map-node-font")}; font-size: ${mapStyle.getPropertyValue("--map-node-title-size")}; font-weight: 600; }`,
@@ -59,6 +60,13 @@ import { createBriefingCodeRenderer, preferredBriefingRenderer } from "/briefing
         outcomeFirst: true,
         view: instance.view, outline: workspace.querySelector(".lab-outline"), pane: instance.pane, chips: workspace.querySelector(".lab-chips"),
         highlight: async groups => groups.map(g => ({ id: g.id, lines: data.highlighted[JSON.stringify([g.path, g.lines])] })),
+        loadFullSource: async (documentId, evidenceId, highlight) => {
+          const query = new URLSearchParams({ documentId, evidenceId });
+          if (highlight) query.set("theme", "diffcompass");
+          const response = await fetch(`/api/briefing/source?${query}`);
+          if (!response.ok) throw new Error("The captured file is unavailable.");
+          return response.json();
+        },
         tokenHtml: token => `<span style="color:#${esc(token.dark)};${token.fontStyle & 1 ? "font-style:italic;" : ""}${token.fontStyle & 2 ? "font-weight:600;" : ""}">${esc(token.content)}</span>`,
         openTools: openEvidence,
         closeTools: () => {

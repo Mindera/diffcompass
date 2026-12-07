@@ -5,6 +5,10 @@ import { existsSync } from "node:fs";
 import { buildReadingCases } from "./content.ts";
 import { highlightGroups, type HighlightGroup } from "../../src/highlight.ts";
 import { monacoAsset } from "../../src/monaco-assets.ts";
+import { loadBriefingFile } from "../../src/diff-sources.ts";
+import { loadGlobalDiffRenderer } from "../../src/diff-preferences.ts";
+import { reviewSessionDirectory } from "../../src/session-library.ts";
+import { briefingReaderScript } from "../../src/briefing-excerpts.ts";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const casesIndex = process.argv.indexOf("--cases");
@@ -14,12 +18,16 @@ const casesPath = casesIndex !== -1 ? resolve(process.argv[casesIndex + 1]!)
   : !process.argv.includes("--builtin") && existsSync(defaultCases) ? defaultCases : undefined;
 const builder = casesPath ? (await import(pathToFileURL(casesPath).href)).buildReadingCases : buildReadingCases;
 const captured = await builder(repository) as Awaited<ReturnType<typeof buildReadingCases>>;
-const cases = captured.map(({ documents, scenarios, ...item }) => ({ ...item, document: documents.outcome }));
+const cases = captured.map(({ documents, scenarios, sourceRepository, ...item }) => ({ ...item, document: documents.outcome }));
 if (!cases.length || cases.some(item => !item.repositoryName)) throw new Error("Reading cases need repository names and at least one example.");
 const unique = new Map<string, HighlightGroup>();
 for (const item of cases) for (const source of item.document.evidence.filter(e => e.available)) {
-  const lines = source.kind === "code" && source.diff?.available ? source.diff.rows.map(r => r.content) : source.quote.split("\n"), key = JSON.stringify([source.path, lines]);
-  if (!unique.has(key)) unique.set(key, { id: String(unique.size), path: source.path, lines });
+  const groups = [source.quote.split("\n")];
+  if (source.diff?.available) groups.push(source.diff.rows.map(r => r.content));
+  for (const lines of groups) {
+    const key = JSON.stringify([source.path, lines]);
+    if (!unique.has(key)) unique.set(key, { id: String(unique.size), path: source.path, lines });
+  }
 }
 const tokens = await highlightGroups([...unique.values()], "diffcompass");
 const highlighted = Object.fromEntries([...unique].map(([key, group]) => [key, tokens.find(t => t.id === group.id)!.lines]));
@@ -35,7 +43,6 @@ for (const { document } of cases) {
     delete diagram.archifyHtml;
   }
 }
-const payload = JSON.stringify({ cases, highlighted });
 const publicFile = (name: string) => resolve(repository, "public", name);
 const localFile = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 const assets: Record<string, { type: string; body: string }> = {
@@ -44,11 +51,10 @@ const assets: Record<string, { type: string; body: string }> = {
   "/panes.js": { type: "text/javascript", body: await Bun.file(localFile("panes.js")).text() },
   "/lab.css": { type: "text/css", body: await Bun.file(localFile("lab.css")).text() },
   "/map-presentation.js": { type: "text/javascript", body: await Bun.file(publicFile("map-presentation.js")).text() },
-  "/reader.js": { type: "text/javascript", body: (await Promise.all(["call-tree.js", "briefing.js"].map(name => Bun.file(publicFile(name)).text()))).join("\n") },
+  "/reader.js": { type: "text/javascript", body: (await Bun.file(publicFile("call-tree.js")).text()) + "\n" + briefingReaderScript },
   "/diagram-labels.js": { type: "text/javascript", body: await Bun.file(publicFile("diagram-labels.js")).text() },
   "/mermaid.js": { type: "text/javascript", body: await Bun.file(resolve(repository, "node_modules/mermaid/dist/mermaid.min.js")).text() },
   "/styles.css": { type: "text/css", body: (await Promise.all(["styles.css", "call-tree.css", "map-nodes.css", "briefing.css"].map(name => Bun.file(publicFile(name)).text()))).join("\n") },
-  "/cases.json": { type: "application/json", body: payload },
 };
 const portIndex = process.argv.indexOf("--port");
 const port = portIndex === -1 ? 47561 : Number(process.argv[portIndex + 1]);
@@ -65,6 +71,16 @@ const server = Bun.serve({
       } });
     }
     if (request.method !== "GET") return new Response("This reading prototype is read-only.", { status: 405 });
+    if (url.pathname === "/cases.json") {
+      const diffRenderer = await loadGlobalDiffRenderer(reviewSessionDirectory());
+      return Response.json({ cases, highlighted, diffRenderer }, { headers: { "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/api/briefing/source") {
+      const item = captured.find(item => item.documents.outcome.id === url.searchParams.get("documentId"));
+      const evidence = item?.documents.outcome.evidence.find(e => e.id === url.searchParams.get("evidenceId"));
+      try { return Response.json(await loadBriefingFile(item?.sourceRepository ?? repository, evidence, url.searchParams.has("theme") ? "diffcompass" : undefined)); }
+      catch { return new Response("The captured file is unavailable.", { status: 404 }); }
+    }
     const monaco = await monacoAsset(url.pathname);
     if (monaco) return new Response(monaco.body, { headers: {
       "content-type": monaco.type, "cache-control": "no-store", "x-content-type-options": "nosniff",

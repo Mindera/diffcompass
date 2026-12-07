@@ -5050,6 +5050,11 @@ function getBriefingReader() {
     },
     toolsCollapsed: () => !matchMedia("(max-width: 900px)").matches && state.agentPanelCollapsed,
     onTour: beginPreparedTour,
+    loadFullSource: (documentId, evidenceId, highlight) => {
+      const query = new URLSearchParams({ documentId, evidenceId });
+      if (highlight) query.set("theme", state.syntaxTheme);
+      return api(`/api/briefing/source?${query}`);
+    },
     onChanges: async (evidence, comparisonId) => {
       if (state.busy) return;
       if (state.monacoRenderer?.hasDraft()) return toast("Save or cancel the Monaco draft before opening this source.");

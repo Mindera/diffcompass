@@ -43,9 +43,20 @@ try {
   assert.equal(await page.locator('#briefing-view .briefing-excerpt').count(), 3);
   const source = page.locator('#briefing-view [data-evidence-id="subtotal-body"]');
   assert.match(await source.textContent(), /export function subtotal/);
-  assert.ok(await source.locator('[data-diff-kind="addition"]').count() > 0);
-  assert.ok(await source.locator('[data-diff-kind="deletion"]').count() > 0);
-  assert.equal(await page.locator('#briefing-view .briefing-excerpt pre:not(.briefing-diff)').count(), 0);
+  const cited = source.locator('[data-source-line]');
+  assert.ok(await cited.count() > 0);
+  assert.equal(await source.locator('[data-diff-kind]').count(), 0);
+  const fullFile = source.getByRole('button', { name: 'Open full file', exact: true });
+  await fullFile.click();
+  const dialog = page.getByRole('dialog', { name: 'cart.ts' });
+  const marked = dialog.locator('.briefing-cited-lines > span:last-child');
+  await marked.waitFor();
+  assert.equal(await marked.textContent(), (await cited.locator('.briefing-line-content').allTextContents()).join('\n'));
+  assert.ok(await marked.locator('.syntax-token').evaluateAll(tokens => new Set(tokens.map(token => getComputedStyle(token).color)).size > 1), 'The cited code has syntax colors');
+  assert.ok(await dialog.locator('.briefing-file-chunk:not(.briefing-cited-lines) .syntax-token').count() > 0, 'The surrounding full file is highlighted too');
+  assert.ok(await dialog.locator('.briefing-file-chunk:not(.briefing-cited-lines)').count() > 0);
+  await dialog.getByRole('button', { name: 'Back to briefing' }).click();
+  assert.ok(await fullFile.evaluate(el => el === document.activeElement));
   const box = await source.boundingBox();
   assert.ok(box.y + box.height < 1000, 'Implementation code appears in the opening viewport');
 
@@ -70,7 +81,7 @@ try {
   // about it must not replace the inspector with another copy of that code.
   console.log('CHECK Briefing inline code stays in the story and tab restoration');
   const beforeInspect = await readerScroll(), beforePane = await page.locator('#briefing-inspector').textContent();
-  await source.locator('.briefing-diff-summary').click();
+  await cited.first().click();
   await source.click({ position: { x: 5, y: 5 } });
   assert.equal(await source.locator('[data-briefing-inspect]').count(), 0);
   assert.equal(await source.evaluate(el => el.classList.contains('briefing-selected')), false);
@@ -238,19 +249,36 @@ try {
   const header = { 'x-diffcompass-token': new URLSearchParams(new URL(url).hash.slice(1)).get('token') };
   const snapshot = await (await page.request.get(new URL('/api/session', url).href, { headers: header })).json();
   const evidence = snapshot.outline.briefing.evidence.find(e => e.id === 'subtotal-body');
-  const expected = { before: [], after: [] };
-  for (const row of evidence.diff.rows.filter(row => row.kind !== 'meta')) {
-    if (row.kind !== 'addition') expected.before.push(row.content);
-    if (row.kind !== 'deletion') expected.after.push(row.content);
-  }
-  const actual = await frame.evaluate(() => Object.fromEntries(window.monaco.editor.getModels().map(model => [model.uri.path.split('/').at(-1), model.getValue().split('\n')])));
-  assert.deepEqual(actual, expected, 'Monaco models contain the captured before/after excerpt, not the current file');
-  assert.ok(await frame.evaluate(() => window.monaco.editor.getEditors().every(editor => editor.getOption(window.monaco.editor.EditorOption.readOnly))), 'Both sides remain read-only');
+  const models = await frame.evaluate(() => monaco.editor.getModels().map(model => model.getValue()));
+  assert.deepEqual(models, [evidence.quote], 'Monaco contains exactly the lines cited in this passage');
+  assert.ok(await frame.evaluate(() => monaco.editor.getEditors().every(editor => editor.getOption(monaco.editor.EditorOption.readOnly))));
   const inspected = await page.locator('#briefing-inspector').textContent();
-  await frame.locator('.modified .view-line').filter({ hasText: 'export function subtotal' }).first().click({ position: { x: 100, y: 10 } });
+  // Monaco's line can extend outside the narrow pane. Click a visible token below the sticky toolbar.
+  await iframe.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  const declaration = editorFrame => editorFrame.locator('.view-line').filter({ hasText: 'export function subtotal' }).getByText('export', { exact: true });
+  await declaration(frame).click();
   await page.keyboard.press('Shift+ArrowRight');
   assert.equal(await page.locator('#briefing-inspector').textContent(), inspected, 'Selecting Monaco text does not select its card');
   assert.ok(await frame.evaluate(() => window.monaco.editor.getEditors().some(editor => editor.hasTextFocus() && !editor.getSelection().isEmpty())), 'Monaco code remains selectable');
+  await fullFile.click();
+  const fileFrame = dialog.frameLocator('iframe:not([hidden])');
+  await fileFrame.locator('.cited-file-line').first().waitFor();
+  const file = await fileFrame.locator('body').evaluate(() => {
+    const [editor] = monaco.editor.getEditors(), model = editor.getModel();
+    const citation = model.getAllDecorations().find(d => d.options.className === 'cited-file-line').range;
+    return { readOnly: editor.getOption(monaco.editor.EditorOption.readOnly), lang: model.getLanguageId(),
+      text: model.getValueInRange(citation), start: citation.startLineNumber, end: citation.endLineNumber, lines: model.getLineCount() };
+  });
+  assert.deepEqual([file.readOnly, file.lang, file.text, file.start, file.end], [true, 'typescript', evidence.quote, evidence.startLine, evidence.endLine]);
+  assert.ok(file.lines > file.end - file.start + 1, 'The modal opens the full captured file in Monaco');
+  await page.waitForFunction(() => {
+    const doc = document.querySelector('.briefing-full-file iframe')?.contentDocument;
+    return doc && new Set([...doc.querySelectorAll('.view-line span[class^="mtk"]')].map(t => doc.defaultView.getComputedStyle(t).color)).size > 1;
+  });
+  await declaration(fileFrame).click();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  assert.ok(await fullFile.evaluate(el => el === document.activeElement));
   assert.deepEqual(snippetRequests, [], 'Saved snippet viewers never request repository source or session APIs');
   await page.reload(); await waitForSession(page); await page.locator('#briefing-tab').click();
   await page.locator('[data-briefing-section="intent"]').click();
