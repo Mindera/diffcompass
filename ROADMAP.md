@@ -1,6 +1,6 @@
 # Roadmap
 
-Canonical delivery state for v2.6.4, including the v2.1.0 feature baseline
+Canonical delivery state for v2.6.5, including the v2.1.0 feature baseline
 and the changes below.
 [README](README.md#run) gives entry points,
 [the feature catalogue](docs/features.md) describes them, and
@@ -10,11 +10,20 @@ retains earlier milestones.
 
 ## Released baseline
 
-The latest release is [v2.6.4](https://github.com/Mindera/diffcompass/releases/tag/v2.6.4).
+The latest release is [v2.6.5](https://github.com/Mindera/diffcompass/releases/tag/v2.6.5).
 The additions below are included. Tours, text/word diffs, Symbol Peek,
 conversations, findings, checkpoints, exports, dry runs, Archify maps and blast
 radius are already released. Static maps are not execution traces; dry runs
 are simulations.
+
+## Released in v2.6.5
+
+- **Request changes** opens the comment dialog even when the review already has
+  inline comments. The overall note is optional in that case, and cancelling
+  keeps the review open.
+- **Resume tour** appears after you enter and pause a tour. You can read the
+  briefing and inspect its cited files while the tour prepares, then start it
+  when you are ready.
 
 ## Released in v2.6.4
 
