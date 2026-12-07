@@ -253,7 +253,10 @@ try {
   assert.deepEqual(models, [evidence.quote], 'Monaco contains exactly the lines cited in this passage');
   assert.ok(await frame.evaluate(() => monaco.editor.getEditors().every(editor => editor.getOption(monaco.editor.EditorOption.readOnly))));
   const inspected = await page.locator('#briefing-inspector').textContent();
-  await frame.locator('.view-line').filter({ hasText: 'export function subtotal' }).first().click({ position: { x: 100, y: 10 } });
+  // Monaco's line can extend outside the narrow pane. Click a visible token below the sticky toolbar.
+  await iframe.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  const declaration = editorFrame => editorFrame.locator('.view-line').filter({ hasText: 'export function subtotal' }).getByText('export', { exact: true });
+  await declaration(frame).click();
   await page.keyboard.press('Shift+ArrowRight');
   assert.equal(await page.locator('#briefing-inspector').textContent(), inspected, 'Selecting Monaco text does not select its card');
   assert.ok(await frame.evaluate(() => window.monaco.editor.getEditors().some(editor => editor.hasTextFocus() && !editor.getSelection().isEmpty())), 'Monaco code remains selectable');
@@ -272,7 +275,7 @@ try {
     const doc = document.querySelector('.briefing-full-file iframe')?.contentDocument;
     return doc && new Set([...doc.querySelectorAll('.view-line span[class^="mtk"]')].map(t => doc.defaultView.getComputedStyle(t).color)).size > 1;
   });
-  await fileFrame.locator('.view-line').first().click();
+  await declaration(fileFrame).click();
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   assert.ok(await fullFile.evaluate(el => el === document.activeElement));
