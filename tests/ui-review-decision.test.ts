@@ -2,21 +2,23 @@ import { expect, test } from "bun:test";
 
 const app = await Bun.file(new URL("../public/app.js", import.meta.url)).text();
 
-test.each(["request-changes", "approve-with-comments"])("%s uses existing diff comments without asking for another note", (decision) => {
+test("approve-with-comments uses existing diff comments without asking for another note", () => {
   const source = app.slice(app.indexOf("function openReviewDecision("), app.indexOf("function expandFilesChangedByRefresh("));
   const submitted: unknown[][] = [];
   const open = new Function("state", "elements", "close", `${source}; return openReviewDecision;`)(
     { session: { comments: [{ id: "comment-1", body: "Preserve selection." }] } },
-    {}, // No comment dialog should be accessed when feedback already exists.
+    {},
     (...args: unknown[]) => { submitted.push(args); },
   );
 
-  open(decision);
+  open("approve-with-comments");
 
-  expect(submitted).toEqual([[decision === "request-changes" ? "feedback" : "accepted", decision]]);
+  expect(submitted).toEqual([["accepted", "approve-with-comments"]]);
 });
 
-test.each(["request-changes", "approve-with-comments"])("%s asks for an overall note when the diff has no comments", (decision) => {
+test.each([
+  ["request-changes", 0], ["request-changes", 1], ["approve-with-comments", 0],
+] as const)("%s opens the note dialog with %i existing comments", (decision, commentCount) => {
   const source = app.slice(app.indexOf("function openReviewDecision("), app.indexOf("function expandFilesChangedByRefresh("));
   let opened = false;
   let focused = false;
@@ -26,11 +28,11 @@ test.each(["request-changes", "approve-with-comments"])("%s asks for an overall 
     "review-decision-title": { textContent: "" },
     "review-decision-description": { textContent: "" },
     "submit-review-decision": { textContent: "" },
-    "review-decision-note": { value: "A previous draft", focus() { focused = true; } },
+    "review-decision-note": { value: "A previous draft", required: true, focus() { focused = true; } },
   };
   const open = new Function("state", "elements", "close", `${source}; return openReviewDecision;`)(
-    { session: { comments: [] } }, elements,
-    () => { throw new Error("A decision without feedback must ask for a note first"); },
+    { session: { comments: commentCount ? [{ id: "comment-1" }] : [] } }, elements,
+    () => { throw new Error("Opening the note dialog must not submit the review"); },
   );
 
   open(decision);
@@ -39,17 +41,24 @@ test.each(["request-changes", "approve-with-comments"])("%s asks for an overall 
   expect(focused).toBe(true);
   expect(elements["review-decision-dialog"].dataset.decision).toBe(decision);
   expect(elements["review-decision-note"].value).toBe("");
+  expect(elements["review-decision-note"].required).toBe(commentCount === 0);
 });
 
-test.each(["request-changes", "approve-with-comments"])("%s submits the modal text as the overall note", (decision) => {
+test.each([
+  ["request-changes", 0, "  Preserve selection.\nKeep scroll position.  ", "Preserve selection.\nKeep scroll position."],
+  ["approve-with-comments", 0, "  Looks good.  ", "Looks good."],
+  ["request-changes", 1, "  See the inline feedback.  ", "See the inline feedback."],
+  ["request-changes", 1, "   ", undefined],
+] as const)("%s with %i inline comments submits the overall note %j", (decision, commentCount, input, expected) => {
   const source = app.slice(app.indexOf('elements["review-decision-form"].addEventListener'), app.indexOf('elements["symbol-peek-open"]?.addEventListener'));
   let submit!: (event: { preventDefault(): void }) => void;
   let closed = false;
   let submitted: unknown[] = [];
-  new Function("elements", "close", "updateGitHubReviewConfirmation", source)({
+  const state = { session: { comments: commentCount ? [{ id: "comment-1" }] : [] } };
+  new Function("state", "elements", "close", "updateGitHubReviewConfirmation", source)(state, {
     "review-decision-form": { addEventListener: (_: string, handler: typeof submit) => { submit = handler; } },
     "review-decision-dialog": { dataset: { decision }, close() { closed = true; } },
-    "review-decision-note": { value: "  Preserve selection.\nKeep scroll position.  " },
+    "review-decision-note": { value: input, required: true, reportValidity() { return !this.required || this.value.length > 0; } },
     "cancel-github-review-confirmation": { addEventListener() {} },
     "github-review-confirmation-dialog": { addEventListener() {} },
     "github-review-confirmation-local-only": { addEventListener() {} },
@@ -57,7 +66,7 @@ test.each(["request-changes", "approve-with-comments"])("%s submits the modal te
   }, (...args: unknown[]) => { submitted = args; }, () => {});
   submit({ preventDefault() {} });
   expect(closed).toBe(true);
-  expect(submitted).toEqual([decision === "request-changes" ? "feedback" : "accepted", decision, "Preserve selection.\nKeep scroll position."]);
+  expect(submitted).toEqual([decision === "request-changes" ? "feedback" : "accepted", decision, expected]);
 });
 
 test("GitHub publication confirmation names the action, pull request revision, and selected comments", () => {

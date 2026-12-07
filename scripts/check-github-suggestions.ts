@@ -63,19 +63,30 @@ try {
   assert.ok(ordinaryComment);
   const decisionDialog = page.locator("#review-decision-dialog");
   const reviewConfirmation = page.locator("#github-review-confirmation-dialog");
-  for (const button of ["approve-comments-button", "feedback-button"]) {
-    await page.locator(`#${button}`).click();
-    await reviewConfirmation.waitFor();
-    assert.equal(await decisionDialog.isVisible(), false, "Existing diff comments must bypass the extra note prompt");
-    assert.match(await page.locator("#github-review-confirmation-comments").textContent() ?? "", /1 selected inline comment/);
-    assert.deepEqual(await payloads(), [], "Skipping the note must still require publication confirmation");
-    await page.locator("#cancel-github-review-confirmation").click();
-  }
+  await page.locator("#approve-comments-button").click();
+  await reviewConfirmation.waitFor();
+  assert.equal(await decisionDialog.isVisible(), false, "Approval can use the existing comments directly");
+  await page.locator("#cancel-github-review-confirmation").click();
+
+  const note = decisionDialog.getByRole("textbox");
+  await page.locator("#feedback-button").click();
+  await decisionDialog.waitFor();
+  assert.equal(await reviewConfirmation.isVisible(), false);
+  assert.equal(await note.evaluate(el => (el as HTMLTextAreaElement).required), false);
+  await page.locator("#cancel-review-decision").click();
+  assert.equal((await api("/api/session")).status, "open");
+  await page.locator("#feedback-button").click();
+  await page.locator("#submit-review-decision").click();
+  await reviewConfirmation.waitFor();
+  assert.match(await page.locator("#github-review-confirmation-comments").textContent() ?? "", /1 selected inline comment/);
+  assert.deepEqual(await payloads(), [], "Submitting the optional note still requires publication confirmation");
+  await page.locator("#cancel-github-review-confirmation").click();
   await api(`/api/comments/${ordinaryComment.id}`, undefined, "DELETE");
   await page.reload(); await ready();
   for (const button of ["approve-comments-button", "feedback-button"]) {
     await page.locator(`#${button}`).click();
     await decisionDialog.waitFor();
+    await note.fill("   ");
     await page.locator("#submit-review-decision").click();
     assert.equal(await decisionDialog.isVisible(), true, "Without inline comments an overall note is required");
     assert.equal(await reviewConfirmation.isVisible(), false);
@@ -88,7 +99,7 @@ try {
   assert.deepEqual(await payloads(), []);
   await api("/api/comments", { path: ordinaryComment.path, side: ordinaryComment.side, line: ordinaryComment.line, body: ordinaryComment.body });
   await page.reload(); await ready();
-  console.log("PASS review decisions: existing diff comments skip the note, empty reviews require a note, and GitHub publication always requires confirmation");
+  console.log("PASS request changes offers an overall note with existing comments, requires feedback for an empty review, and preserves GitHub confirmation");
   // A computed diff can precede the initial tour's focus restoration. Reveal
   // through the host so navigation and layout finish before selecting code.
   await page.evaluate(path => (window as any).diffCompassProductionHost.reveal(path, "new", 16), path);

@@ -19,7 +19,7 @@ try {
   saved.bridgeToken = crypto.randomUUID();
   saved.bridgeSequence = 0;
   await savePersistedSession(fixture.stateFile, saved);
-  session = await ReviewSession.create(fixture.repository, undefined, { resume: true, attached: true, stateFile: fixture.stateFile, agentAdapters: [] });
+  session = await ReviewSession.create(fixture.repository, undefined, { resume: true, attached: true, launchMode: "tour", stateFile: fixture.stateFile, agentAdapters: [] });
   const prepared = structuredClone(session.outline!);
   session.outline!.phases = [];
   session.outline!.findings = [];
@@ -33,25 +33,39 @@ try {
   await page.goto(`http://127.0.0.1:${server.port}/#token=${session.browserToken}&intro=1`);
   await page.locator('.briefing-preparation').getByText('Preparing tour steps in the background.', { exact: false }).waitFor();
   assert.equal(await page.locator('[data-briefing-tour]').count(), 0);
+  const returnButton = page.locator('#current-step-return');
+  assert.equal(await returnButton.isVisible(), false);
   await page.locator('.briefing-heading h1').waitFor();
   const title = await page.locator('.briefing-heading h1').textContent();
   const scroll = page.locator('#diff-panel');
-  await scroll.evaluate(el => { el.scrollTop = 300; });
-  const before = await scroll.evaluate(el => el.scrollTop);
   session.outline!.phases = prepared.phases;
   session.currentStepIndex = 0;
-  session.outline!.preparation!.steps = "ready";
-  session.revision++;
-  await page.locator('[data-briefing-tour]').waitFor();
-  assert.equal(await page.locator('.briefing-heading h1').textContent(), title);
-  assert.ok(Math.abs(await scroll.evaluate(el => el.scrollTop) - before) < 40, "background readiness preserves reading position");
   session.outline!.preparation!.findings = "failed";
   session.outline!.preparation!.findingsError = "Provider unavailable";
   session.revision++;
   await page.locator('[data-briefing-retry]').waitFor();
   await page.getByText('findings preparation failed: Provider unavailable', { exact: true }).waitFor();
+  assert.equal(await returnButton.isVisible(), false, "receiving the route does not pause a tour");
+  await scroll.evaluate(el => { el.scrollTop = 300; });
+  const before = await scroll.evaluate(el => el.scrollTop);
+  session.outline!.preparation!.steps = "ready";
+  session.revision++;
+  await page.locator('[data-briefing-tour]').waitFor();
+  assert.equal(await returnButton.isVisible(), false, "a ready tour has to be entered before it can be resumed");
+  assert.equal(await page.locator('.briefing-heading h1').textContent(), title);
+  assert.ok(Math.abs(await scroll.evaluate(el => el.scrollTop) - before) < 40, "background readiness preserves reading position");
+  await page.locator('#diff-tab').click();
+  await page.getByRole('button', { name: 'Start tour', exact: true }).waitFor();
+  assert.equal(await returnButton.isVisible(), false, "browsing Changes before entry does not pause the tour");
+  await page.locator('#briefing-tab').click();
   await page.locator('[data-briefing-tour]').click();
   await page.locator('#step-title').waitFor();
+  const stop = await page.locator('#step-title').innerText();
+  await page.getByRole('button', { name: 'Exit tour', exact: true }).click();
+  await page.locator('#briefing-tab').click();
+  await page.getByRole('button', { name: 'Resume tour', exact: true }).click();
+  await page.getByRole('button', { name: 'Exit tour', exact: true }).waitFor();
+  assert.equal(await page.locator('#step-title').innerText(), stop);
 
   // Resuming existing content in changes mode opens the full diff with its tour paused.
   await page.route('**/api/session', route => route.fulfill({ json: { ...session!.snapshot(), launchMode: 'changes' } }));
@@ -61,6 +75,15 @@ try {
   assert.equal(await page.locator('#diff-tab').getAttribute('aria-selected'), 'true');
   assert.equal(await page.locator('#briefing-view').isVisible(), false);
   await page.getByRole('button', { name: 'Resume tour', exact: true }).waitFor();
+  // Preparing a different tour in the same tab must not inherit the previous visit.
+  session.outline!.preparation!.id = crypto.randomUUID();
+  await page.reload();
+  const start = page.locator('#tour-overview').getByRole('button', { name: 'Start tour', exact: true });
+  await start.waitFor();
+  assert.equal(await returnButton.isVisible(), false);
+  await start.click();
+  await page.getByRole('button', { name: 'Exit tour', exact: true }).waitFor();
+  assert.equal(await page.locator('#step-title').innerText(), stop);
   await page.unroute('**/api/session');
 
   // A briefing-only session must look complete, not permanently preparing.
@@ -107,7 +130,7 @@ try {
   assert.equal(session.outline!.preparation.steps, 'disabled');
   assert.equal(await page.locator('.briefing-preparation').count(), 0);
   assert.deepEqual(errors, [], "no browser exceptions while steps arrive");
-  console.log("Briefing browser checks passed: pending steps, live readiness, reading position, tour entry, briefing-only completion and retry dispatch.");
+  console.log("Briefing browser checks passed: background preparation, reading position, tour entry, pause and resume, briefing-only completion and retry dispatch.");
 } finally {
   await browser?.close();
   server?.stop(true);
