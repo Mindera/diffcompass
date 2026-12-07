@@ -1,6 +1,6 @@
 # Roadmap
 
-Canonical delivery state for v2.6.5, including the v2.1.0 feature baseline
+Canonical delivery state for v2.7.0, including the v2.1.0 feature baseline
 and the changes below.
 [README](README.md#run) gives entry points,
 [the feature catalogue](docs/features.md) describes them, and
@@ -10,11 +10,20 @@ retains earlier milestones.
 
 ## Released baseline
 
-The latest release is [v2.6.5](https://github.com/Mindera/diffcompass/releases/tag/v2.6.5).
+The latest release is [v2.7.0](https://github.com/Mindera/diffcompass/releases/tag/v2.7.0).
 The additions below are included. Tours, text/word diffs, Symbol Peek,
 conversations, findings, checkpoints, exports, dry runs, Archify maps and blast
 radius are already released. Static maps are not execution traces; dry runs
 are simulations.
+
+## Released in v2.7.0
+
+- Briefing passages show the lines they cite. Paired before-and-after excerpts
+  appear as a split or unified diff, including when the code moved between
+  files. Repeated citations link back to the first excerpt.
+- Open either line range to read its full saved revision in your preferred
+  renderer, Monaco or Shiki. The file opens with syntax colors and the cited
+  lines highlighted. **Back to briefing** returns to the passage.
 
 ## Released in v2.6.5
 

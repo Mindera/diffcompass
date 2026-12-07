@@ -36,8 +36,9 @@ it through prose, inline source excerpts, and interactive diagrams.
   with their file, line numbers, and version. When a passage cites both versions
   together, it shows a split or unified diff of those excerpts, even when the
   implementation moved between files. Gaps between cited ranges are marked.
-  **Open full file** takes you to those lines in the saved
-  version. **Back to briefing** returns you to the passage.
+  Click either line range or **Open full file** to read the saved revision in
+  your preferred renderer, Monaco or Shiki, with the cited lines highlighted.
+  **Back to briefing** returns you to the passage.
 - **Inspect a diagram.** Select a component, relationship, or sequence message to
   see its captured source evidence. **Present** expands the diagram and keeps
   that evidence beside it when you select an element.
