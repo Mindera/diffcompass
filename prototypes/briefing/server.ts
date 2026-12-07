@@ -6,6 +6,7 @@ import { buildReadingCases } from "./content.ts";
 import { highlightGroups, type HighlightGroup } from "../../src/highlight.ts";
 import { monacoAsset } from "../../src/monaco-assets.ts";
 import { readBriefingFile } from "../../src/diff-sources.ts";
+import { briefingReaderScript } from "../../src/briefing-excerpts.ts";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const casesIndex = process.argv.indexOf("--cases");
@@ -49,7 +50,7 @@ const assets: Record<string, { type: string; body: string }> = {
   "/panes.js": { type: "text/javascript", body: await Bun.file(localFile("panes.js")).text() },
   "/lab.css": { type: "text/css", body: await Bun.file(localFile("lab.css")).text() },
   "/map-presentation.js": { type: "text/javascript", body: await Bun.file(publicFile("map-presentation.js")).text() },
-  "/reader.js": { type: "text/javascript", body: (await Promise.all(["call-tree.js", "briefing.js"].map(name => Bun.file(publicFile(name)).text()))).join("\n") },
+  "/reader.js": { type: "text/javascript", body: (await Bun.file(publicFile("call-tree.js")).text()) + "\n" + briefingReaderScript },
   "/diagram-labels.js": { type: "text/javascript", body: await Bun.file(publicFile("diagram-labels.js")).text() },
   "/mermaid.js": { type: "text/javascript", body: await Bun.file(resolve(repository, "node_modules/mermaid/dist/mermaid.min.js")).text() },
   "/styles.css": { type: "text/css", body: (await Promise.all(["styles.css", "call-tree.css", "map-nodes.css", "briefing.css"].map(name => Bun.file(publicFile(name)).text()))).join("\n") },

@@ -2,8 +2,7 @@
 import callTreeScript from "../public/call-tree.js" with { type: "text" };
 // @ts-expect-error Bun embeds the shared native call-flow styles.
 import callTreeStyles from "../public/call-tree.css" with { type: "text" };
-// @ts-expect-error Bun embeds the narrative reader.
-import briefingScript from "../public/briefing.js" with { type: "text" };
+import { briefingReaderScript } from "./briefing-excerpts.ts";
 // @ts-expect-error Bun embeds the narrative styles.
 import briefingStyles from "../public/briefing.css" with { type: "text" };
 import { timingSafeEqual } from "node:crypto";
@@ -73,7 +72,7 @@ const PUBLIC_FILES: Record<string, { body: BodyInit; contentType: string }> = {
   "tour-reading.mjs": { body: String(tourReadingScript), contentType: "text/javascript; charset=utf-8" },
   ...BRAND_FILES,
   "index.html": { body: String(indexHtml), contentType: "text/html; charset=utf-8" },
-  "app.js": { body: String(diagramLabelsScript) + "\n" + String(semanticPresentationScript) + "\n" + String(semanticDiffScript) + "\n" + `${callTreeScript}\n${briefingScript}` + "\n" + String(appScript) + "\n" + String(mapPresentationScript), contentType: "text/javascript; charset=utf-8" },
+  "app.js": { body: String(diagramLabelsScript) + "\n" + String(semanticPresentationScript) + "\n" + String(semanticDiffScript) + "\n" + `${callTreeScript}\n${briefingReaderScript}` + "\n" + String(appScript) + "\n" + String(mapPresentationScript), contentType: "text/javascript; charset=utf-8" },
   "semantic-diff-notices.txt": { body: String(semanticDiffNotices), contentType: "text/plain; charset=utf-8" },
   "theme.js": { body: String(themeScript), contentType: "text/javascript; charset=utf-8" },
   "sequence-walkthrough-host.js": { body: String(sequenceWalkthroughHost), contentType: "text/javascript; charset=utf-8" },

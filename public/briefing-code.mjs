@@ -57,7 +57,7 @@ export function createBriefingCodeRenderer() {
     frame.title = `Saved ${entry.evidence.excerptRows ? "excerpt" : "diff"}: ${entry.evidence.path}`;
     frame.hidden = true;
     entry.host = {
-      payload: () => ({ path: entry.evidence.path, rows: structuredClone(entry.rows), theme: theme(), view }),
+      payload: () => ({ path: entry.evidence.path, oldPath: entry.evidence.diff?.oldPath, newPath: entry.evidence.diff?.newPath, rows: structuredClone(entry.rows), theme: theme(), view }),
       ready(child) {
         if (entry.frame !== frame || !frame.isConnected) { child.dispose(); return; }
         clearTimeout(entry.timer);

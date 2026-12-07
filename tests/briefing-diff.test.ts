@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { buildBriefing, resolveBriefingQuestion, validBriefingDocument } from "../src/briefing.ts";
 import { briefingEvidenceText, captureBriefingDiffs, validBriefingDiff } from "../src/briefing-diff.ts";
 import { briefingMarkdown, withBriefingExport } from "../src/briefing-export.ts";
+import { briefingPassages, compareBriefingExcerpts } from "../src/briefing-excerpts.ts";
 import { loadCapturedSource, readBriefingFile } from "../src/diff-sources.ts";
 import { loadComparison } from "../src/git.ts";
 import { runProcess } from "../src/process.ts";
@@ -58,20 +59,44 @@ test("a citation on either side includes the actual replacement with old/new lin
   }
 });
 
-test("Markdown refers to the code above only for adjacent comparison excerpts in one section", async () => {
+test("a comparison aligns only the cited lines and preserves both file offsets", () => {
+  const before = { startLine: 196, quote: "keep()\n    old()\n\nend()" };
+  const after = { startLine: 63, quote: "keep()\n  new()\n\nend()" };
+  expect(compareBriefingExcerpts(before, after)).toEqual([
+    { kind: "context", oldLine: 196, newLine: 63, content: "keep()" },
+    { kind: "deletion", oldLine: 197, newLine: null, content: "    old()" },
+    { kind: "addition", oldLine: null, newLine: 64, content: "  new()" },
+    { kind: "context", oldLine: 198, newLine: 65, content: "" },
+    { kind: "context", oldLine: 199, newLine: 66, content: "end()" },
+  ]);
+  expect(compareBriefingExcerpts(before, before).every(r => r.kind === "context")).toBe(true);
+});
+
+test("only neighboring, verified citations share a diff, in either authored order", async () => {
   const doc = await documentFor("calc.ts", "new", 2);
-  const old = (await documentFor("calc.ts", "old", 2)).evidence[0]!;
+  const old = (await documentFor("deleted.ts", "old", 1)).evidence[0]!;
   doc.evidence.push({ ...old, id: "previous" });
   const before = { kind: "source" as const, evidenceId: "previous" };
   const after = { kind: "source" as const, evidenceId: "code" };
+  const a = { ...after, id: "current" }, b = { ...before, id: "prior" };
+  const prose = { kind: "prose" as const, id: "explanation", text: "Another claim." };
+  const evidence = new Map(doc.evidence.map(e => [e.id, e]));
+  const passages = (blocks: typeof doc.sections[number]["blocks"]) => briefingPassages(blocks, evidence, new Map()).map(p => p.kind);
+  for (const blocks of [[a, b], [b, a]]) expect(passages(blocks)).toEqual(["comparison"]);
+  expect(passages([a, prose, b])).toEqual(["excerpt", "block", "excerpt"]);
+  expect(passages([a, prose, { ...a, id: "again" }, b])).toEqual(["excerpt", "block", "revisit", "excerpt"]);
+  evidence.set("previous", { ...old, available: false });
+  expect(passages([a, b])).toEqual(["excerpt", "block"]);
   doc.sections = [
-    { id: "implementation", title: "Implementation", blocks: [{ ...after, id: "current" }, { ...before, id: "prior" }, { ...after, id: "another" }] },
-    { id: "baseline", title: "Baseline", blocks: [{ ...before, id: "old-only" }, { ...after, id: "new-example" }, { kind: "prose", id: "explanation", text: "Earlier calculation." }, { ...before, id: "after-prose" }] },
+    { id: "implementation", title: "Implementation", blocks: [a, b] },
   ];
-  const markdown = briefingMarkdown(doc);
-  expect(markdown.match(/\(How the code above looked before this change\)/g)).toHaveLength(1);
-  expect(markdown.match(/\(Before this change\)/g)).toHaveLength(2);
-  expect(markdown.match(/\(After this change\)/g)).toHaveLength(3);
+  const story = briefingMarkdown(doc).split("### Briefing evidence")[0]!;
+  expect(story).toContain("deleted.ts:1–1 (Before this change)");
+  expect(story).toContain("calc.ts:2–2 (After this change)");
+  expect(story).toContain("```diff\n-const removed = true;\n+const subtotal = 20;\n```");
+  expect(story).not.toContain("subtotal * 0.9");
+  doc.sections = [{ id: "one", title: "One", blocks: [a] }, { id: "two", title: "Two", blocks: [b] }];
+  expect(briefingMarkdown(doc).split("### Briefing evidence")[0]).not.toContain("```diff");
 });
 
 test("added/deleted files, CRLF, repeated signs and missing final newlines retain honest diff semantics", async () => {

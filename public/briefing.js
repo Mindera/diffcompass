@@ -192,18 +192,16 @@ function createBriefingReader(options) {
     outline.innerHTML = `<div class="eyebrow">In this change</div><nav aria-label="Briefing sections">${document.sections.map(s => action(s.title, `data-briefing-section="${esc(s.id)}"`)).join("")}</nav><p class="briefing-version">${document.mode === "overview" ? "Basic overview · from saved tour" : "Authored walkthrough"}</p><button type="button" class="text-button" data-briefing-generate>Regenerate Briefing</button>${document.outdated ? '<p role="status" class="briefing-stale">Source or intent changed. This is the saved snapshot.</p>' : ''}`;
     narrativeEvidence = [];
     const firstCitations = new Map();
+    const evidence = new Map(document.evidence.map(e => [e.id, e]));
     view.innerHTML = heading + progress + document.sections.map((section, sectionIndex) => {
       const opening = sectionIndex === 0;
-      const content = sectionHtml(section.blocks, opening, firstCitations);
+      const content = sectionHtml(briefingPassages(section.blocks, evidence, firstCitations), opening);
       return `<section id="briefing-section-${esc(section.id)}" class="briefing-section${opening ? " briefing-opening" : ""}"><h2>${esc(section.title)}</h2>${content}</section>`;
     }).join("") + (hasTour ? '<footer class="briefing-tour"><p>Continue to the Changes tab for a guided tour of the code.</p><button type="button" class="button secondary" data-briefing-tour>Tour the code →</button></footer>' : "");
     renderInspector(); renderChips(); restoreAnchor(); renderCode(view, narrativeEvidence); void renderDiagrams(ticket);
   }
   const lineRange = (start, end) => start === end ? `L${start}` : `L${start}–${end}`;
-  function sourceVersion(e, afterExcerptAbove = false) {
-    if (e.side === "new") return "After this change";
-    return afterExcerptAbove ? "How the code above looked before this change" : "Before this change";
-  }
+  const sourceVersion = e => e.side === "old" ? "Before this change" : "After this change";
   function focusedExcerpt(ranges) {
     const lines = new Map();
     for (const e of ranges) e.quote.split("\n").forEach((content, i) => lines.set(e.startLine + i, content));
@@ -216,54 +214,55 @@ function createBriefingReader(options) {
     }
     return { ...ranges[0], excerptRows, excerptRanges: ranges };
   }
-  function excerptQuestions(group) {
+  function excerptQuestions(group, label = "Ask about this code excerpt") {
     if (!options.onAsk) return "";
-    if (group.length === 1) return action("Ask", `data-briefing-ask="${esc(group[0].block.id)}" aria-label="Ask about this code excerpt"`);
+    if (group.length === 1) return action("Ask", `data-briefing-ask="${esc(group[0].block.id)}" aria-label="${esc(label)}"`);
     const choices = group.map(({ block, e }) => action(`Ask about ${lineRange(e.startLine, e.endLine)}`, `data-briefing-ask="${esc(block.id)}"`));
     return `<details class="briefing-range-questions"><summary>Ask</summary>${choices.join("")}</details>`;
   }
-  function sectionHtml(blocks, opening, firstCitations) {
-    const parts = [];
-    let group = [];
-    let afterExcerptAbove = false;
-    function flush() {
-      if (!group.length) return;
-      const e = focusedExcerpt(group.map(item => item.e));
-      narrativeEvidence.push(e);
-      const ranges = group.map(({ block, e: range }, i) => {
-        const label = lineRange(range.startLine, range.endLine);
-        const target = i ? ` data-briefing-block="${esc(block.id)}"` : "";
-        return options.loadFullSource ? `<button type="button" class="briefing-range-link"${target} data-briefing-file="${esc(range.id)}" title="Open full file at ${label}">${label}</button>` : `<span${target}>${label}</span>`;
-      }).join(", ");
-      const file = options.loadFullSource ? action("Open full file", `data-briefing-file="${esc(e.id)}"`) : "";
-      parts.push(`<article class="briefing-block briefing-source briefing-excerpt" data-briefing-block="${esc(group[0].block.id)}" data-evidence-id="${esc(e.id)}" tabindex="-1"><header class="briefing-excerpt-heading"><span class="briefing-source-label">${fileLabel(e, e.path.split("/").at(-1))} · ${sourceVersion(e, afterExcerptAbove)} · ${ranges}</span>${file}${excerptQuestions(group)}</header>${sourceCodeHtml(e)}</article>`);
-      afterExcerptAbove = e.side === "new";
-      group = [];
-    }
-    for (const [i, block] of blocks.entries()) {
-      const e = block.kind === "source" && document.evidence.find(item => item.id === block.evidenceId);
-      if (e?.kind !== "code" || !e.available) {
-        flush();
-        afterExcerptAbove = false;
-        if (e?.available) narrativeEvidence.push(e);
-        parts.push(blockHtml(block, opening && i === 0));
-        continue;
+  function excerptHeading(group, { paired = false, fullPath = false } = {}) {
+    const { block, e } = group[0];
+    const path = fullPath ? e.path : e.path.split("/").at(-1);
+    const file = fileLabel(e, path);
+    const version = sourceVersion(e);
+    const ranges = group.map(({ block, e: range }, i) => {
+      const label = lineRange(range.startLine, range.endLine);
+      const target = i ? ` data-briefing-block="${esc(block.id)}"` : "";
+      return options.loadFullSource ? `<button type="button" class="briefing-range-link"${target} data-briefing-file="${esc(range.id)}" title="Open full file at ${label}">${label}</button>` : `<span${target}>${label}</span>`;
+    }).join(", ");
+    const open = options.loadFullSource ? action("Open full file", `data-briefing-file="${esc(e.id)}"${paired ? ` aria-label="Open full file · ${esc(path)} · ${version}"` : ""}`) : "";
+    const attrs = paired && e.side === "old" ? ` data-briefing-block="${esc(block.id)}"` : "";
+    const label = paired ? `<strong>${version}</strong> · ${file}` : `${file} · ${version}`;
+    const ask = excerptQuestions(group, paired ? `Ask about ${path} · ${version}` : undefined);
+    return `<header class="briefing-excerpt-heading"${attrs}><span class="briefing-source-label">${label} · ${ranges}</span>${open}${ask}</header>`;
+  }
+  function sectionHtml(passages, opening) {
+    return passages.map((passage, i) => {
+      if (passage.kind === "block") {
+        if (passage.e?.available) narrativeEvidence.push(passage.e);
+        return blockHtml(passage.block, opening && i === 0);
       }
-      const key = JSON.stringify([e.path, e.side, e.blob, e.startLine, e.endLine]);
-      if (firstCitations.has(key)) {
-        flush();
-        afterExcerptAbove = false;
+      if (passage.kind === "revisit") {
+        const { block, e } = passage.citation;
         const label = `Revisit ${e.path.split("/").at(-1)} · ${sourceVersion(e)} · ${lineRange(e.startLine, e.endLine)}`;
-        parts.push(`<div class="briefing-block briefing-repeat" data-briefing-block="${esc(block.id)}">${action(label, `data-briefing-revisit="${esc(firstCitations.get(key))}"`)}${excerptQuestions([{ block, e }])}</div>`);
-        continue;
+        return `<div class="briefing-block briefing-repeat" data-briefing-block="${esc(block.id)}">${action(label, `data-briefing-revisit="${esc(passage.target)}"`)}${excerptQuestions([passage.citation])}</div>`;
       }
-      const last = group.at(-1)?.e;
-      if (last && (last.path !== e.path || last.side !== e.side || last.blob !== e.blob)) flush();
-      firstCitations.set(key, block.id);
-      group.push({ block, e });
-    }
-    flush();
-    return parts.join("");
+      let source, block, heading;
+      if (passage.kind === "comparison") {
+        const before = passage.before.e, after = passage.after.e;
+        source = { ...after, excerptRanges: [before, after], diff: { available: true, oldPath: before.path, newPath: after.path, rows: compareBriefingExcerpts(before, after) } };
+        block = passage.after.block;
+        const fullPath = before.path !== after.path && before.path.split("/").at(-1) === after.path.split("/").at(-1);
+        const origins = [passage.before, passage.after].map(c => excerptHeading([c], { paired: true, fullPath }));
+        heading = `<div class="briefing-comparison-sources">${origins.join("")}</div>`;
+      } else {
+        source = focusedExcerpt(passage.citations.map(item => item.e));
+        block = passage.citations[0].block;
+        heading = excerptHeading(passage.citations);
+      }
+      narrativeEvidence.push(source);
+      return `<article class="briefing-block briefing-source briefing-excerpt" data-briefing-block="${esc(block.id)}" data-evidence-id="${esc(source.id)}" tabindex="-1">${heading}${sourceCodeHtml(source)}</article>`;
+    }).join("");
   }
   function blockHtml(b, lead = false) {
     const attrs = `data-briefing-block="${esc(b.id)}"`;
@@ -335,10 +334,13 @@ function createBriefingReader(options) {
   function sourceLines(e) {
     return e.kind === "code" ? e.diff?.available ? e.diff.rows.map(r => r.content) : [] : e.quote.split("\n");
   }
-  function codeRowsHtml(e, tokens) {
+  function codeRowsHtml(e, tokens, oldTokens = tokens) {
     if (e.excerptRows) return e.excerptRows.map((row, i) => row.kind === "meta" ? `<span class="briefing-diff-note">${esc(row.content)}</span>` : `<span class="briefing-code-line" data-source-line="${row.line}"><span class="briefing-diff-number" aria-hidden="true">${row.line}</span><span class="briefing-line-content">${tokens?.[i] ? tokens[i].map(token => options.tokenHtml(token)).join("") : esc(row.content)}</span></span>`).join("");
     if (e.kind !== "code") return e.quote.split("\n").map((line, i) => `<span class="briefing-code-line"><span class="briefing-line-number">${e.startLine + i}</span>${tokens?.[i] ? tokens[i].map(token => options.tokenHtml(token)).join("") : esc(line)}</span>`).join("");
-    const content = i => tokens?.[i] ? tokens[i].map(token => options.tokenHtml(token)).join("") : esc(e.diff.rows[i].content);
+    const content = (i, side) => {
+      const line = (side === "old" ? oldTokens : tokens)?.[i];
+      return line ? line.map(token => options.tokenHtml(token)).join("") : esc(e.diff.rows[i].content);
+    };
     if (codeView.layout === "split") {
       const pairs = [];
       for (let i = 0; i < e.diff.rows.length;) {
@@ -354,7 +356,7 @@ function createBriefingReader(options) {
         if (i === undefined) return '<span class="briefing-split-empty" aria-hidden="true"></span>';
         const row = e.diff.rows[i];
         if (row.kind === "meta") return `<span class="briefing-diff-note">${esc(row.content)}</span>`;
-        return `<span class="briefing-code-line briefing-${row.kind}" data-diff-kind="${row.kind}" data-old-line="${row.oldLine ?? ""}" data-new-line="${row.newLine ?? ""}"><span class="briefing-diff-number">${row[side === "old" ? "oldLine" : "newLine"] ?? ""}</span><span class="briefing-diff-sign">${row.kind === "addition" ? "+" : row.kind === "deletion" ? "−" : " "}</span><span class="briefing-line-content">${content(i)}</span></span>`;
+        return `<span class="briefing-code-line briefing-${row.kind}" data-diff-kind="${row.kind}" data-old-line="${row.oldLine ?? ""}" data-new-line="${row.newLine ?? ""}"><span class="briefing-diff-number">${row[side === "old" ? "oldLine" : "newLine"] ?? ""}</span><span class="briefing-diff-sign">${row.kind === "addition" ? "+" : row.kind === "deletion" ? "−" : " "}</span><span class="briefing-line-content">${content(i, side)}</span></span>`;
       };
       return `<span class="briefing-split-columns" style="--briefing-row-count:${pairs.length}">${["old", "new"].map((side, index) => `<span class="briefing-diff-column" data-diff-side="${side}" aria-label="${side === "old" ? "Before" : "After"} code">${pairs.map(pair => sideHtml(pair[index], side)).join("")}</span>`).join("")}</span>`;
     }
@@ -369,7 +371,9 @@ function createBriefingReader(options) {
     if (e.kind !== "code") return `<pre><code>${codeRowsHtml(e)}</code></pre>`;
     if (!e.diff?.available) return `<p class="muted">${esc(e.diff?.reason ?? "Diff unavailable in this saved Briefing. Regenerate the Briefing to capture it.")}</p>`;
     const added = e.diff.rows.filter(r => r.kind === "addition").length, removed = e.diff.rows.filter(r => r.kind === "deletion").length;
-    return `<div class="briefing-diff-summary"><span>${added || removed ? `<span class="briefing-diff-added">+${added}</span> <span class="briefing-diff-removed">−${removed}</span>${e.diff.rows.some(r => r.content.startsWith("… ")) ? " shown" : ""}` : "Unchanged context"}</span></div><pre class="briefing-diff" aria-label="Before and after code diff"><code>${codeRowsHtml(e)}</code></pre>`;
+    const paired = Boolean(e.excerptRanges);
+    const counts = added || removed ? `<span class="briefing-diff-added">+${added}</span> <span class="briefing-diff-removed">−${removed}</span>${e.diff.rows.some(r => r.kind === "meta" && r.content.startsWith("… ")) ? " shown" : ""}` : paired ? "Identical excerpts" : "Unchanged context";
+    return `<div class="briefing-diff-summary">${paired ? '<span class="briefing-diff-title">Excerpt diff</span>' : ""}<span>${counts}</span></div><pre class="briefing-diff" aria-label="${paired ? "Diff of cited excerpts" : "Before and after code diff"}"><code>${codeRowsHtml(e)}</code></pre>`;
   }
   async function openFullFile(e, opener) {
     const dialog = window.document.createElement("dialog");
@@ -461,18 +465,22 @@ function createBriefingReader(options) {
         const entries = [...requests];
         const groups = await options.highlight(entries.map(([, group]) => group));
         for (const group of groups) if (group.lines) syntaxCache.set(entries[Number(group.id)][0], group.lines);
-      } catch { return; }
+      } catch { /* Layout still works with the plain captured lines. */ }
     }
     if (captured !== document) return;
     for (const { e, code } of targets) {
       if (!code.isConnected) continue;
-      let tokens = syntaxCache.get(keys.get(e));
+      let tokens = syntaxCache.get(keys.get(e)), oldTokens;
       if (e.excerptRanges) {
-        const byLine = new Map();
-        for (const part of e.excerptRanges) syntaxCache.get(keys.get(part))?.forEach((line, i) => byLine.set(part.startLine + i, line));
-        tokens = e.excerptRows.map(row => byLine.get(row.line));
+        const bySide = { old: new Map(), new: new Map() };
+        for (const part of e.excerptRanges) syntaxCache.get(keys.get(part))?.forEach((line, i) => bySide[part.side].set(part.startLine + i, line));
+        if (e.excerptRows) tokens = e.excerptRows.map(row => bySide[e.side].get(row.line));
+        else {
+          oldTokens = e.diff.rows.map(row => bySide.old.get(row.oldLine));
+          tokens = e.diff.rows.map((row, i) => row.kind === "deletion" ? oldTokens[i] : bySide.new.get(row.newLine));
+        }
       }
-      code.innerHTML = codeRowsHtml(e, tokens);
+      code.innerHTML = codeRowsHtml(e, tokens, oldTokens);
     }
     // Token spans can change wrapped row heights after the maps have rendered.
     if (root === view) restoreAnchor();

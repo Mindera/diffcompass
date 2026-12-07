@@ -20,12 +20,14 @@ async function start() {
   const monaco = window.monaco;
   const applyTheme = installSyntaxThemes(monaco, syntaxThemes, document.documentElement);
   applyTheme(payload.theme.syntax, payload.theme.light);
-  const language = monaco.languages.getLanguages().find(item => item.extensions?.some(extension => payload.path.endsWith(extension)) || item.filenames?.includes(payload.path.split("/").at(-1)))?.id || "plaintext";
+  const languageFor = path => monaco.languages.getLanguages().find(item => item.extensions?.some(extension => path.endsWith(extension)) || item.filenames?.includes(path.split("/").at(-1)))?.id || "plaintext";
   const root = document.getElementById("excerpts");
   let currentView = payload.view;
   function viewOptions() {
     const wrap = currentView.wrap === "wrap" ? "on" : "off";
-    return { renderSideBySide: currentView.layout === "split", wordWrap: wrap, diffWordWrap: wrap };
+    // Monaco disables wrapping on the hidden original editor in Unified.
+    // Reset that override when switching back to Split, as the Changes tab does.
+    return { renderSideBySide: currentView.layout === "split", wordWrap: wrap, diffWordWrap: wrap, wordWrapOverride2: "inherit" };
   }
   let rows = [];
   function layout() {
@@ -45,8 +47,8 @@ async function start() {
     const container = document.createElement("div"); container.className = "excerpt-editor";
     container.style.height = `${Math.max(1, rows.length) * 20 + 16}px`; root.append(container);
     const index = editors.length;
-    function model(lines, suffix) {
-      const result = monaco.editor.createModel(lines.map(row => row.content).join("\n"), language, monaco.Uri.parse(`inmemory://briefing/${id}/${index}/${suffix}`));
+    function model(lines, suffix, path = payload.path) {
+      const result = monaco.editor.createModel(lines.map(row => row.content).join("\n"), languageFor(path), monaco.Uri.parse(`inmemory://briefing/${id}/${index}/${suffix}`));
       models.push(result);
       return result;
     }
@@ -74,7 +76,7 @@ async function start() {
       panes = [editor.getOriginalEditor(), editor.getModifiedEditor()];
       panes[0].updateOptions({ lineNumbers: line => String(before[line - 1]?.oldLine ?? "") });
       panes[1].updateOptions({ lineNumbers: line => String(after[line - 1]?.newLine ?? "") });
-      editor.setModel({ original: model(before, "before"), modified: model(after, "after") });
+      editor.setModel({ original: model(before, "before", payload.oldPath ?? payload.path), modified: model(after, "after", payload.newPath ?? payload.path) });
       editor.onDidUpdateDiff(layout);
     }
     for (const pane of panes) pane.onDidContentSizeChange(layout);

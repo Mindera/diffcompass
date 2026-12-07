@@ -103,6 +103,13 @@ html.map-pane-resizing iframe { pointer-events: none !important; }
 .briefing-excerpt-heading { display: flex; align-items: center; gap: 12px; padding: 9px 14px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .briefing-excerpt-heading > span { flex: 1; min-width: 0; }
 .briefing-excerpt-heading button { font-size: 12px; flex-shrink: 0; }
+.briefing-comparison-sources { display: grid; }
+.briefing-comparison-sources .briefing-excerpt-heading { min-width: 0; flex-wrap: wrap; gap: 4px 12px; }
+.briefing-comparison-sources .briefing-source-label { flex: 1 1 12rem; }
+.briefing-comparison-sources .briefing-source-label strong { color: var(--text); }
+.briefing-split .briefing-comparison-sources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.briefing-split .briefing-comparison-sources > :first-child { border-right: 1px solid var(--border); }
+.briefing-diff-title { margin-right: auto; }
 .briefing-excerpt pre, .briefing-example pre { margin: 0; border: 0; border-radius: 0; padding: 14px 16px; font-size: 13px; }
 .briefing-excerpt > .muted { padding: 0 16px; }
 .briefing-code-line { display: block; white-space: pre; }

@@ -33,9 +33,10 @@ starts with what becomes possible, then explains how the implementation achieves
 it through prose, inline source excerpts, and interactive diagrams.
 
 - **Read with the code in view.** Each passage shows the lines it cites, labeled
-  with their file, line numbers, and version. A passage comparing two implementations
-  shows the new code first and the previous code underneath. Gaps between cited
-  ranges are marked. **Open full file** takes you to those lines in the saved
+  with their file, line numbers, and version. When a passage cites both versions
+  together, it shows a split or unified diff of those excerpts, even when the
+  implementation moved between files. Gaps between cited ranges are marked.
+  **Open full file** takes you to those lines in the saved
   version. **Back to briefing** returns you to the passage.
 - **Inspect a diagram.** Select a component, relationship, or sequence message to
   see its captured source evidence. **Present** expands the diagram and keeps
