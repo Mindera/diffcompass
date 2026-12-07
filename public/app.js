@@ -5050,6 +5050,7 @@ function getBriefingReader() {
     },
     toolsCollapsed: () => !matchMedia("(max-width: 900px)").matches && state.agentPanelCollapsed,
     onTour: beginPreparedTour,
+    loadFullSource: async (documentId, evidenceId) => (await api(`/api/briefing/source?${new URLSearchParams({ documentId, evidenceId })}`)).text,
     onChanges: async (evidence, comparisonId) => {
       if (state.busy) return;
       if (state.monacoRenderer?.hasDraft()) return toast("Save or cancel the Monaco draft before opening this source.");

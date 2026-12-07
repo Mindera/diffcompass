@@ -30,7 +30,6 @@ try {
   assert.equal(await page.getByRole("tablist", { name: "Reading approach" }).count(), 0);
   assert.equal(new URL(page.url()).hash, `#case=${firstCase}`);
   assert.equal(payload.approaches, undefined);
-  let sawDeletion = false;
   for (const item of caseIds) {
     await page.locator("#case-picker").selectOption(item);
     const captured = payload.cases.find((entry: { id: string }) => entry.id === item).document;
@@ -44,8 +43,13 @@ try {
     assert.ok(await workspace.locator(".briefing-excerpt").count() >= 3);
     assert.ok(!(await workspace.textContent())!.includes("Source unavailable"));
     await assertImplementationDiffs();
-    assert.ok(await workspace.locator('.briefing-excerpt [data-diff-kind="addition"]').count() > 0);
-    sawDeletion ||= await workspace.locator('.briefing-excerpt [data-diff-kind="deletion"]').count() > 0;
+    for (const card of await workspace.locator('.briefing-excerpt:has(.briefing-cited-code)').all()) {
+      const id = await card.getAttribute("data-evidence-id");
+      const e = captured.evidence.find((item: { id: string }) => item.id === id);
+      const lines = await card.locator(`[data-source-line]`).evaluateAll(rows => rows.map(row => [Number((row as HTMLElement).dataset.sourceLine), row.querySelector(".briefing-line-content")!.textContent]));
+      const saved = new Map(lines);
+      assert.deepEqual(e.quote.split("\n"), Array.from({ length: e.endLine - e.startLine + 1 }, (_, i) => saved.get(e.startLine + i)));
+    }
     for (const diagram of await workspace.locator(".briefing-diagram").all()) {
       if (await diagram.locator('iframe[data-briefing-diagram]').count()) {
         await diagram.scrollIntoViewIfNeeded();
@@ -83,9 +87,8 @@ try {
     await sections.last().click();
     await page.waitForFunction(id => document.querySelector('.lab-workspace:not([hidden]) [aria-current="location"]')?.getAttribute("data-briefing-section") === id, lastId);
     await sections.first().click();
-    console.log(`PASS ${item}: outcome-first story, diagrams, highlighted diffs, outline, interactions`);
+    console.log(`PASS ${item}: outcome-first story, diagrams, cited source lines, outline, interactions`);
   }
-  assert.ok(sawDeletion, "The examples must show removed code as well as additions");
   const reader = workspace.locator('.briefing-view');
   assert.equal(await reader.getByRole('button', { name: 'Evidence', exact: true }).count(), 0);
   const standardWidth = (await reader.boundingBox())!.width;

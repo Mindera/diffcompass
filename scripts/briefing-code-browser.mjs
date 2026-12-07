@@ -22,8 +22,19 @@ try {
   const headers = { 'x-diffcompass-token': new URLSearchParams(new URL(url).hash.slice(1)).get('token') };
   const snapshot = await (await page.request.get(new URL('/api/session', url).href, { headers })).json();
   const evidence = snapshot.outline.briefing.evidence.find(item => item.id === 'subtotal-body');
-  // A long captured line checks actual wrapping and aligned split rows.
-  evidence.diff.rows.find(row => row.kind === 'context').content += ' // ' + 'long captured context '.repeat(20);
+  // Saved briefings can cite the same replacement hunk for disjoint claims.
+  const doc = snapshot.outline.briefing;
+  const original = doc.evidence.find(item => item.id === 'total-body');
+  const excerpts = [1, 3].map(offset => ({ ...original, id: `exact-${offset}`,
+    startLine: original.startLine + offset, endLine: original.startLine + offset, quote: original.quote.split('\n')[offset] }));
+  doc.evidence.push(...excerpts);
+  doc.sections.push({ id: 'cited-ranges', title: 'Cited ranges', blocks: [
+    ...excerpts.map(e => ({ id: `cite-${e.id}`, kind: 'source', evidenceId: e.id })),
+    { id: 'again', kind: 'prose', text: 'The second citation is used again.' },
+    { id: 'repeat-exact', kind: 'source', evidenceId: excerpts[1].id },
+  ] });
+  // Exercise wrapping on a cited line, independently of the larger saved diff.
+  evidence.quote += ' // ' + 'long captured context '.repeat(20);
   await page.route('**/api/session', async route => {
     const current = await (await route.fetch()).json();
     current.outline.briefing = snapshot.outline.briefing;
@@ -35,6 +46,15 @@ try {
   await page.locator('[data-diff-layout="unified"]').click();
   await page.locator('#briefing-tab').click();
   await source.locator('code span[style]').first().waitFor();
+  const group = reader.locator('#briefing-section-cited-ranges');
+  assert.equal(await group.locator('.briefing-excerpt').count(), 1);
+  assert.deepEqual(await group.locator('.briefing-line-content').allTextContents(), excerpts.map(e => e.quote));
+  assert.deepEqual(await group.locator('[data-source-line]').evaluateAll(rows => rows.map(r => Number(r.dataset.sourceLine))), excerpts.map(e => e.startLine));
+  assert.equal(await group.locator('.briefing-diff-note').textContent(), `L${original.startLine + 2} omitted`);
+  await group.getByRole('button', { name: /^Revisit/ }).click();
+  assert.ok(await group.locator('.briefing-excerpt').evaluate(el => document.activeElement === el));
+  await reader.locator('[data-briefing-layout="unified"]').focus();
+  await page.locator('[data-briefing-section="intent"]').click();
   assert.equal(await reader.locator('[data-briefing-layout="unified"]').getAttribute('aria-pressed'), 'true');
   assert.equal((await source.textContent()).includes('Before → After'), false);
   await reader.locator('[data-briefing-layout="split"]').click();
@@ -42,16 +62,10 @@ try {
   await reader.locator('[data-briefing-wrap="wrap"]').click();
   // Drain earlier saves so the later Scroll wait cannot match the first Split save.
   await (await savedWrap).finished();
-  for (const [side, excluded] of [['old', 'addition'], ['new', 'deletion']]) {
-    assert.deepEqual(await source.locator(`[data-diff-side="${side}"] .briefing-line-content`).allTextContents(), evidence.diff.rows.filter(row => row.kind !== 'meta' && row.kind !== excluded).map(row => row.content));
-  }
-  const columns = await source.locator('.briefing-diff-column').evaluateAll(columns => columns.map(column => ({
-    width: column.clientWidth, scroll: column.scrollWidth,
-    heights: [...column.children].map(row => row.getBoundingClientRect().height),
-  })));
-  assert.deepEqual(columns[0].heights, columns[1].heights, 'Wrapped split rows stay aligned');
-  assert.ok(columns.every(column => column.scroll <= column.width + 1));
-  assert.ok(columns[0].heights.some(height => height > 40), 'The long captured line wraps');
+  assert.deepEqual(await source.locator('.briefing-line-content').allTextContents(), evidence.quote.split('\n'));
+  assert.equal(await source.locator('[data-diff-side]').count(), 0);
+  assert.ok(await source.locator('.briefing-code-line').last().evaluate(el => el.getBoundingClientRect().height > 40), 'The cited line wraps');
+  assert.ok(await source.locator('pre').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await page.locator('#diff-tab').click();
   assert.equal(await page.locator('[data-diff-layout="split"]').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('[data-diff-wrap="wrap"]').getAttribute('aria-pressed'), 'true');
@@ -60,11 +74,11 @@ try {
   await (await savedScroll).finished();
   await page.locator('#briefing-tab').click();
   assert.equal(await reader.locator('[data-briefing-wrap="scroll"]').getAttribute('aria-pressed'), 'true');
-  assert.ok(await source.locator('.briefing-diff-column').first().evaluate(el => el.scrollWidth > el.clientWidth));
+  assert.ok(await source.locator('pre').evaluate(el => el.scrollWidth > el.clientWidth));
   await page.reload(); await waitForSession(); await page.locator('#briefing-tab').click();
   assert.equal(await reader.locator('[data-briefing-layout="split"]').getAttribute('aria-pressed'), 'true');
   assert.equal(await reader.locator('[data-briefing-wrap="scroll"]').getAttribute('aria-pressed'), 'true');
-  console.log('PASS Shiki: shared layout/wrap preferences, exact sides, aligned wrapped rows, horizontal scrolling');
+  console.log('PASS Shiki: shared preferences, exact cited lines, wrapping and horizontal scrolling');
 
   const loading = new Promise(resolve => { release = resolve; });
   await page.route('**/monaco/briefing.html?*', async route => { await loading; await route.continue(); });
@@ -89,11 +103,12 @@ try {
   await iframe.waitFor();
   const originalFrame = await iframe.elementHandle();
   const frame = await originalFrame.contentFrame();
-  await frame.locator('.monaco-diff-editor.side-by-side').waitFor();
+  await frame.locator('.monaco-editor').waitFor();
+  assert.deepEqual(await frame.evaluate(() => monaco.editor.getModels().map(model => model.getValue())), [evidence.quote]);
   await reader.locator('[data-briefing-wrap="wrap"]').click();
   await frame.waitForFunction(() => monaco.editor.getEditors().every(editor => editor.getOption(monaco.editor.EditorOption.wordWrap) === 'on'));
   await reader.locator('[data-briefing-layout="unified"]').click();
-  await frame.locator('.monaco-diff-editor:not(.side-by-side)').waitFor();
+  assert.equal(await frame.locator('.monaco-diff-editor').count(), 0);
   assert.ok(await originalFrame.evaluate(el => el.isConnected), 'Changing layout and wrapping reuses the Monaco frame');
 
   for (let i = 0; i < 3; i++) {
@@ -110,8 +125,8 @@ try {
   const paneEditor = await paneFrame.contentFrame();
   await reader.locator('[data-briefing-layout="split"]').click();
   await reader.locator('[data-briefing-wrap="scroll"]').click();
+  await paneEditor.locator('.monaco-diff-editor.side-by-side').first().waitFor();
   for (const snippet of [frame, paneEditor]) {
-    await snippet.locator('.monaco-diff-editor.side-by-side').first().waitFor();
     await snippet.waitForFunction(() => monaco.editor.getEditors().every(editor => editor.getOption(monaco.editor.EditorOption.wordWrap) === 'off'));
   }
   for (let i = 0; i < 3; i++) {

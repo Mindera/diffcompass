@@ -10,7 +10,7 @@ export const approaches = [
 export type Approach = typeof approaches[number]["id"];
 export interface Scenario { id: string; label: string; summary: string; steps: Array<{ label: string; value: string; evidenceId: string }>; outcome: string }
 export interface ReadingCase {
-  id: string; title: string; description: string; repositoryName: string; repositoryUrl?: string; base: string; head: string; files: number;
+  id: string; title: string; description: string; repositoryName: string; repositoryUrl?: string; sourceRepository?: string; base: string; head: string; files: number;
   documents: Record<Approach, BriefingDocument>; scenarios: Scenario[];
 }
 

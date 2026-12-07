@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { runProcess } from "./process.ts";
 import { HttpError } from "./validation.ts";
 import type { GitComparison } from "./types.ts";
+import type { BriefingEvidence } from "./briefing.ts";
 
 export const MAX_SOURCE_BYTES = 256_000;
 const oid = /^[a-f0-9]{40,64}$/;
@@ -34,19 +35,34 @@ async function capturedSide(comparison: GitComparison, tree: string | undefined,
   const match = records.length === 1 ? /^(100644|100755) blob ([a-f0-9]{40,64})\t([\s\S]*)$/.exec(records[0]!) : null;
   if (!match || match[3] !== path) throw new UnavailableSource("Only captured regular text files can use Monaco (not symlinks or submodules).");
   const blob = match[2]!;
-  const result = await runProcess(["git", "cat-file", "-s", blob], comparison.repositoryRoot, [0], { timeoutMs: 10_000 });
+  return { text: await readCapturedBlob(comparison.repositoryRoot, blob), blob };
+}
+
+async function readCapturedBlob(repositoryRoot: string, blob: string): Promise<string> {
+  if (!oid.test(blob)) throw new UnavailableSource("Invalid captured source identity.");
+  const result = await runProcess(["git", "cat-file", "-s", blob], repositoryRoot, [0], { timeoutMs: 10_000 });
   const size = Number(result.stdout.trim());
   if (!Number.isSafeInteger(size) || size < 0) throw new UnavailableSource("Captured source is unavailable.");
   if (size > MAX_SOURCE_BYTES) throw new UnavailableSource("This file exceeds the Monaco limit of 256 KB per side. Use the current renderer.");
-  const child = Bun.spawn(["git", "cat-file", "blob", blob], { cwd: comparison.repositoryRoot, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+  const child = Bun.spawn(["git", "cat-file", "blob", blob], { cwd: repositoryRoot, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
   const timer = setTimeout(() => child.kill(), 10_000);
   try {
     const [bytes, code] = await Promise.all([new Response(child.stdout).arrayBuffer(), child.exited]);
     if (code !== 0 || bytes.byteLength !== size) throw new UnavailableSource("Captured source could not be read.");
     if (new Uint8Array(bytes).includes(0)) throw new UnavailableSource("Binary files use the current renderer.");
-    try { return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), blob }; }
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
     catch { throw new UnavailableSource("This file is not UTF-8 text. Use the current renderer."); }
   } finally { clearTimeout(timer); }
+}
+
+/** The citation pins a Git blob even after the working tree or comparison moves. */
+export async function readBriefingFile(repositoryRoot: string, e: BriefingEvidence | undefined): Promise<string> {
+  if (!e?.available || !e.blob) throw new HttpError(404, "This citation has no verified source file.");
+  const text = await readCapturedBlob(repositoryRoot, e.blob).catch(() => {
+    throw new HttpError(404, "The full file is no longer available in Git. The cited excerpt is saved in the briefing.");
+  });
+  if (text.split(/\r?\n/).slice(e.startLine - 1, e.endLine).join("\n") !== e.quote) throw new HttpError(409, "The saved file does not match this citation.");
+  return text;
 }
 
 export async function loadDiffSource(comparison: GitComparison, comparisonId: string, path: string) {

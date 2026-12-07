@@ -47,7 +47,7 @@ import { ProcessError } from "./process.ts";
 import { ReviewError } from "./errors.ts";
 import { exportReview, htmlHighlightGroups, type ExportFormat } from "./export.ts";
 import { loadRepositoryFile } from "./git.ts";
-import { diffSourceIdentity, diffSourceManifest, loadDiffSource } from "./diff-sources.ts";
+import { diffSourceIdentity, diffSourceManifest, loadDiffSource, readBriefingFile } from "./diff-sources.ts";
 import { highlightGroups, SYNTAX_THEMES, type HighlightGroup, type SyntaxTheme } from "./highlight.ts";
 import { resolveSymbolPeek } from "./symbol-peek.ts";
 import { ReviewSession } from "./session.ts";
@@ -250,6 +250,12 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
       }
       if (request.method === "GET" && url.pathname === "/api/session") return json(session.snapshot());
       if (request.method === "GET" && url.pathname === "/api/tour/code") return json(session.tourCode(url.searchParams.get("stepId") ?? ""));
+      if (request.method === "GET" && url.pathname === "/api/briefing/source") {
+        const document = session.outline?.briefing;
+        if (!document || document.id !== url.searchParams.get("documentId")) throw new HttpError(409, "This briefing has changed. Reopen the citation.");
+        const e = document.evidence.find(source => source.id === url.searchParams.get("evidenceId"));
+        return json({ text: await readBriefingFile(session.comparison.repositoryRoot, e) });
+      }
       if (request.method === "GET" && url.pathname === "/api/diff/sources") {
         const comparison = session.comparison;
         const path = url.searchParams.get("path");

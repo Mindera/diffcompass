@@ -21,7 +21,7 @@ export function briefingMarkdown(document?: BriefingDocument): string {
       if (b.kind === "example") lines.push("*Illustrative example*", fence(b.text, b.language), "");
       if (b.kind === "source") {
         const e = document.evidence.find(e => e.id === b.evidenceId);
-        if (e) lines.push(`[${escape(e.path)}:${e.startLine}–${e.endLine} (${e.kind === "code" ? "diff" : e.side === "old" ? "before" : "after"})](#briefing-evidence-${e.id})`, "", e.available && (e.kind !== "code" || e.diff?.available) ? fence(briefingEvidenceText(e), e.kind === "code" ? "diff" : "") : escape(briefingEvidenceText(e)), "");
+        if (e) lines.push(`[${escape(e.path)}:${e.startLine}–${e.endLine} (${e.side === "old" ? "before" : "after"})](#briefing-evidence-${e.id})`, "", e.available ? fence(e.quote) : escape(e.reason ?? "Source unavailable"), "");
       }
       if (b.kind === "diagram") {
         const d = document.diagrams.find(d => d.id === b.diagramId); if (!d) continue;

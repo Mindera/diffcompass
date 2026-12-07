@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { buildBriefing, resolveBriefingQuestion, validBriefingDocument } from "../src/briefing.ts";
 import { briefingEvidenceText, captureBriefingDiffs, validBriefingDiff } from "../src/briefing-diff.ts";
 import { briefingMarkdown, withBriefingExport } from "../src/briefing-export.ts";
-import { loadCapturedSource } from "../src/diff-sources.ts";
+import { loadCapturedSource, readBriefingFile } from "../src/diff-sources.ts";
 import { loadComparison } from "../src/git.ts";
 import { runProcess } from "../src/process.ts";
 import type { GitComparison, TourOutline } from "../src/types.ts";
@@ -53,8 +53,8 @@ test("a citation on either side includes the actual replacement with old/new lin
     expect(diff.rows).toContainEqual({ kind: "addition", content: "const value = subtotal * 0.9;", oldLine: null, newLine: 3 });
     expect(diff.rows).toContainEqual({ kind: "context", content: "// context 0", oldLine: 3, newLine: 4 });
     const selected = resolveBriefingQuestion(doc, { documentId: doc.id, items: [{ blockId: "snippet" }] });
-    expect(selected.items[0]!.text).toContain("-const value = 10;");
-    expect(selected.items[0]!.text).toContain("+const subtotal = 20;");
+    expect(selected.items[0]!.text).toBe(`calc.ts:2–2 (${side === "old" ? "Before" : "After"})\n${doc.evidence[0]!.quote}`);
+    expect(selected.items[0]!.evidence[0]!.diff).toBeUndefined();
   }
 });
 
@@ -69,6 +69,16 @@ test("added/deleted files, CRLF, repeated signs and missing final newlines retai
   }
   expect(briefingEvidenceText((await documentFor("signs.ts", "new", 1)).evidence[0]!)).toContain("+++count;");
   expect(briefingEvidenceText((await documentFor("newline.ts", "new", 1)).evidence[0]!)).toContain("\\ No newline at end of file");
+});
+
+test("the full file uses the cited blob for old, changed and supporting source", async () => {
+  for (const [path, side] of [["deleted.ts", "old"], ["calc.ts", "new"], ["unchanged.ts", "new"]] as const) {
+    const e = (await documentFor(path, side, 1)).evidence[0]!;
+    const full = await readBriefingFile(root, e);
+    expect(full).toBe((await loadCapturedSource(comparison, side, path)).text);
+    await expect(readBriefingFile(root, { ...e, quote: "mismatched citation" })).rejects.toThrow("does not match");
+    await expect(readBriefingFile(root, { ...e, available: false })).rejects.toThrow("no verified source");
+  }
 });
 
 test("unchanged context maps shifted lines outside patch hunks and preserves rename paths", async () => {
@@ -103,7 +113,7 @@ test("resume fills missing diffs only for the same saved comparison and ignores 
   await captureBriefingDiffs({ ...comparison, sourceTree: "a".repeat(40) }, doc);
   expect(doc.evidence[0]!.diff).toBeUndefined();
   expect(briefingMarkdown(doc)).toContain("Diff unavailable");
-  expect(briefingMarkdown(doc)).not.toContain("const subtotal");
+  expect(briefingMarkdown(doc)).toContain(doc.evidence[0]!.quote);
   const tampered = structuredClone(comparison);
   tampered.files.find(f => f.path === "calc.ts")!.hunks[0]!.rows[0]!.content = "invented counterpart";
   await captureBriefingDiffs(tampered, doc);
@@ -113,6 +123,8 @@ test("resume fills missing diffs only for the same saved comparison and ignores 
 test("diffs persist in both export formats and malformed saved rows are rejected", async () => {
   const doc = await documentFor("calc.ts", "new", 2, 3);
   const md = briefingMarkdown(doc), html = withBriefingExport('<body><nav class="tabs"></nav></body>', doc, comparison);
+  const story = md.split("### Briefing evidence")[0]!;
+  expect(story).toContain(doc.evidence[0]!.quote); expect(story).not.toContain("const value = 10;");
   expect(md).toContain("```diff\n"); expect(md).toContain("-const value = 10;"); expect(md).toContain("+const subtotal = 20;");
   expect(html).toContain('"kind":"deletion"'); expect(html).toContain("briefing-diff");
   const corrupt = structuredClone(doc), diff = corrupt.evidence[0]!.diff!;

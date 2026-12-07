@@ -23,7 +23,7 @@ export function createBriefingCodeRenderer() {
   const wantsMonaco = () => (document.getElementById("diff-renderer")?.value || preferredBriefingRenderer()) === "monaco";
   function present(entry) {
     const monaco = wantsMonaco() && !entry.failed;
-    if (monaco && !entry.height) entry.height = Math.ceil(entry.pre.getBoundingClientRect().height) || Math.max(32, entry.evidence.diff.rows.length * 20 + 16);
+    if (monaco && !entry.height) entry.height = Math.ceil(entry.pre.getBoundingClientRect().height) || Math.max(32, entry.rows.length * 20 + 16);
     entry.pre.hidden = monaco;
     entry.loading.hidden = !monaco || Boolean(entry.child);
     entry.slot.setAttribute("aria-busy", String(monaco && !entry.child));
@@ -45,7 +45,7 @@ export function createBriefingCodeRenderer() {
     if (!entry.notice) {
       entry.notice = document.createElement("div");
       entry.notice.className = "briefing-code-notice";
-      entry.notice.textContent = "Monaco is unavailable. Showing the saved diff with Shiki.";
+      entry.notice.textContent = "Monaco is unavailable. Showing the saved code with Shiki.";
       entry.slot.before(entry.notice);
     }
   }
@@ -54,10 +54,10 @@ export function createBriefingCodeRenderer() {
     const frame = document.createElement("iframe");
     entry.frame = frame;
     frame.className = "briefing-code-frame";
-    frame.title = `Saved diff: ${entry.evidence.path}`;
+    frame.title = `Saved ${entry.evidence.excerptRows ? "excerpt" : "diff"}: ${entry.evidence.path}`;
     frame.hidden = true;
     entry.host = {
-      payload: () => ({ path: entry.evidence.path, rows: structuredClone(entry.evidence.diff.rows), theme: theme(), view }),
+      payload: () => ({ path: entry.evidence.path, rows: structuredClone(entry.rows), theme: theme(), view }),
       ready(child) {
         if (entry.frame !== frame || !frame.isConnected) { child.dispose(); return; }
         clearTimeout(entry.timer);
@@ -106,12 +106,13 @@ export function createBriefingCodeRenderer() {
       for (const source of root.querySelectorAll(".briefing-source[data-evidence-id]")) {
         const pre = source.querySelector("pre.briefing-diff");
         const captured = evidence.find(item => item.id === source.dataset.evidenceId);
-        if (!pre || !captured?.diff?.available || pre.closest(".briefing-code-slot")) continue;
+        const rows = captured?.excerptRows ?? (captured?.diff?.available ? captured.diff.rows : undefined);
+        if (!pre || !rows?.length || pre.closest(".briefing-code-slot")) continue;
         const slot = document.createElement("div"); slot.className = "briefing-code-slot";
         pre.before(slot); slot.append(pre);
         const loading = document.createElement("div"); loading.className = "briefing-code-loading";
         loading.textContent = "Loading code…"; slot.append(loading);
-        const entry = { id: `briefing-code-${++nextFrame}`, slot, pre, loading, evidence: captured, visible: false };
+        const entry = { id: `briefing-code-${++nextFrame}`, slot, pre, loading, evidence: captured, rows, visible: false };
         present(entry);
         entries.set(slot, entry); visibility.observe(slot);
       }

@@ -59,6 +59,11 @@ import { createBriefingCodeRenderer, preferredBriefingRenderer } from "/briefing
         outcomeFirst: true,
         view: instance.view, outline: workspace.querySelector(".lab-outline"), pane: instance.pane, chips: workspace.querySelector(".lab-chips"),
         highlight: async groups => groups.map(g => ({ id: g.id, lines: data.highlighted[JSON.stringify([g.path, g.lines])] })),
+        loadFullSource: async (documentId, evidenceId) => {
+          const response = await fetch(`/api/briefing/source?${new URLSearchParams({ documentId, evidenceId })}`);
+          if (!response.ok) throw new Error("The captured file is unavailable.");
+          return (await response.json()).text;
+        },
         tokenHtml: token => `<span style="color:#${esc(token.dark)};${token.fontStyle & 1 ? "font-style:italic;" : ""}${token.fontStyle & 2 ? "font-weight:600;" : ""}">${esc(token.content)}</span>`,
         openTools: openEvidence,
         closeTools: () => {

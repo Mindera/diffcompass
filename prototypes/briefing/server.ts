@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { buildReadingCases } from "./content.ts";
 import { highlightGroups, type HighlightGroup } from "../../src/highlight.ts";
 import { monacoAsset } from "../../src/monaco-assets.ts";
+import { readBriefingFile } from "../../src/diff-sources.ts";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const casesIndex = process.argv.indexOf("--cases");
@@ -14,12 +15,16 @@ const casesPath = casesIndex !== -1 ? resolve(process.argv[casesIndex + 1]!)
   : !process.argv.includes("--builtin") && existsSync(defaultCases) ? defaultCases : undefined;
 const builder = casesPath ? (await import(pathToFileURL(casesPath).href)).buildReadingCases : buildReadingCases;
 const captured = await builder(repository) as Awaited<ReturnType<typeof buildReadingCases>>;
-const cases = captured.map(({ documents, scenarios, ...item }) => ({ ...item, document: documents.outcome }));
+const cases = captured.map(({ documents, scenarios, sourceRepository, ...item }) => ({ ...item, document: documents.outcome }));
 if (!cases.length || cases.some(item => !item.repositoryName)) throw new Error("Reading cases need repository names and at least one example.");
 const unique = new Map<string, HighlightGroup>();
 for (const item of cases) for (const source of item.document.evidence.filter(e => e.available)) {
-  const lines = source.kind === "code" && source.diff?.available ? source.diff.rows.map(r => r.content) : source.quote.split("\n"), key = JSON.stringify([source.path, lines]);
-  if (!unique.has(key)) unique.set(key, { id: String(unique.size), path: source.path, lines });
+  const groups = [source.quote.split("\n")];
+  if (source.diff?.available) groups.push(source.diff.rows.map(r => r.content));
+  for (const lines of groups) {
+    const key = JSON.stringify([source.path, lines]);
+    if (!unique.has(key)) unique.set(key, { id: String(unique.size), path: source.path, lines });
+  }
 }
 const tokens = await highlightGroups([...unique.values()], "diffcompass");
 const highlighted = Object.fromEntries([...unique].map(([key, group]) => [key, tokens.find(t => t.id === group.id)!.lines]));
@@ -65,6 +70,12 @@ const server = Bun.serve({
       } });
     }
     if (request.method !== "GET") return new Response("This reading prototype is read-only.", { status: 405 });
+    if (url.pathname === "/api/briefing/source") {
+      const item = captured.find(item => item.documents.outcome.id === url.searchParams.get("documentId"));
+      const evidence = item?.documents.outcome.evidence.find(e => e.id === url.searchParams.get("evidenceId"));
+      try { return Response.json({ text: await readBriefingFile(item?.sourceRepository ?? repository, evidence) }); }
+      catch { return new Response("The captured file is unavailable.", { status: 404 }); }
+    }
     const monaco = await monacoAsset(url.pathname);
     if (monaco) return new Response(monaco.body, { headers: {
       "content-type": monaco.type, "cache-control": "no-store", "x-content-type-options": "nosniff",

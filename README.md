@@ -30,10 +30,12 @@ the downloaded catalogue includes its images and works offline.
 
 Understand the change before walking through its files. The **Briefing** tab
 starts with what becomes possible, then explains how the implementation achieves
-it through prose, focused before-and-after diffs, and interactive diagrams.
+it through prose, inline source excerpts, and interactive diagrams.
 
-- **Read with the code in view.** Source excerpts sit beside the explanation they
-  support. The section outline follows your reading position.
+- **Read with the code in view.** Each passage shows the lines it cites, labeled
+  with their file, line numbers, and Before or After side. Gaps between cited
+  ranges are marked. **Open full file** takes you to those lines in the saved
+  version. **Back to briefing** returns you to the passage.
 - **Inspect a diagram.** Select a component, relationship, or sequence message to
   see its captured source evidence. **Present** expands the diagram and keeps
   that evidence beside it when you select an element.
