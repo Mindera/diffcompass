@@ -6866,20 +6866,24 @@ function requestCloseReview() {
 
 function openReviewDecision(decision) {
   const requestChanges = decision === "request-changes";
-  if (state.session.comments.length > 0) {
-    void close(requestChanges ? "feedback" : "accepted", decision);
+  const hasComments = state.session.comments.length > 0;
+  if (!requestChanges && hasComments) {
+    void close("accepted", decision);
     return;
   }
   elements["review-decision-dialog"].dataset.decision = decision;
   elements["review-decision-eyebrow"].textContent = requestChanges ? "Changes required" : "Non-blocking review";
   elements["review-decision-title"].textContent = requestChanges ? "Request changes" : "Approve with comments";
-  elements["review-decision-description"].textContent = requestChanges
-    ? "Explain what must change before this review can be approved."
+  elements["review-decision-description"].textContent = hasComments
+    ? "You can submit your existing feedback or add an overall comment."
+    : requestChanges ? "Explain what must change before this review can be approved."
     : "Leave an overall non-blocking note while approving this review.";
   elements["submit-review-decision"].textContent = requestChanges ? "Request changes" : "Approve with comments";
-  elements["review-decision-note"].value = "";
+  const noteInput = elements["review-decision-note"];
+  noteInput.required = !hasComments;
+  noteInput.value = "";
   elements["review-decision-dialog"].showModal();
-  elements["review-decision-note"].focus();
+  noteInput.focus();
 }
 
 function expandFilesChangedByRefresh(session) {
@@ -7149,10 +7153,13 @@ elements["cancel-review-decision"].addEventListener("click", () => elements["rev
 elements["review-decision-form"].addEventListener("submit", (event) => {
   event.preventDefault();
   const decision = elements["review-decision-dialog"].dataset.decision;
-  const note = elements["review-decision-note"].value.trim();
-  if (!note) return;
+  const noteInput = elements["review-decision-note"];
+  // Another tab can change the saved comments while this dialog is open.
+  noteInput.required = state.session.comments.length === 0;
+  noteInput.value = noteInput.value.trim();
+  if (!noteInput.reportValidity()) return;
   elements["review-decision-dialog"].close();
-  void close(decision === "request-changes" ? "feedback" : "accepted", decision, note);
+  void close(decision === "request-changes" ? "feedback" : "accepted", decision, noteInput.value || undefined);
 });
 elements["cancel-github-review-confirmation"].addEventListener("click", () => elements["github-review-confirmation-dialog"].close());
 elements["github-review-confirmation-dialog"].addEventListener("close", () => { pendingGitHubReview = null; });
