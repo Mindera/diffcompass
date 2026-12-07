@@ -78,7 +78,7 @@ const state = {
   splitOldWidth: 50,
   renderedPhaseId: null,
   tourMode: null,
-  tourStarted: false,
+  enteredTourId: window.sessionStorage.getItem("diffcompass-entered-tour"),
   focusedStepId: null,
   tourIntroReturn: false,
   focusMode: false,
@@ -2481,6 +2481,19 @@ function currentStep() {
   return outline?.phases.flatMap((phase) => phase.steps)[currentStepIndex];
 }
 
+function currentTourId() {
+  const outline = state.session.outline;
+  // Older outlines without either ID can still be visited within this page.
+  return outline?.preparation?.id ?? outline?.briefing?.id ?? "";
+}
+
+function rememberTourEntry() {
+  const id = currentTourId();
+  if (state.enteredTourId === id) return;
+  state.enteredTourId = id;
+  if (id) window.sessionStorage.setItem("diffcompass-entered-tour", id);
+}
+
 function currentPhase() {
   const step = currentStep();
   return state.session.outline?.phases.find((phase) => phase.steps.some((candidate) => candidate.id === step?.id));
@@ -2888,7 +2901,10 @@ function renderReviewOverview() {
   if (outline) {
     elements["review-overview-title"].textContent = outline.title;
     elements["review-overview-summary"].textContent = outline.summary;
-    elements["tour-mode-toggle"].classList.toggle("hidden", !state.tourMode);
+    const canStart = !state.tourMode && state.session.tourState === "active"
+      && reviewIsOpen() && state.enteredTourId !== currentTourId() && Boolean(currentStep());
+    elements["tour-mode-toggle"].classList.toggle("hidden", !state.tourMode && !canStart);
+    elements["tour-mode-toggle"].textContent = state.tourMode ? "Exit tour" : "Start tour";
     elements["tour-mode-toggle"].setAttribute("aria-pressed", String(Boolean(state.tourMode)));
   }
   elements["pull-request-description"].classList.toggle("hidden", !pullRequest);
@@ -3647,7 +3663,7 @@ function renderTourIntro() {
   elements["tour-intro-sequence"].innerHTML = "";
   elements["tour-intro-call-flows"].innerHTML = "";
   renderTourBriefingOrder();
-  elements["begin-tour"].textContent = state.tourStarted ? "Close" : "Start tour";
+  elements["begin-tour"].textContent = state.enteredTourId === currentTourId() ? "Close" : "Start tour";
 }
 
 function renderTourIntroDiagrams() {
@@ -3664,6 +3680,7 @@ function maybeShowTourIntro() {
   if (!state.tourIntroPending && !state.session.outline?.briefing) return;
   state.tourIntroPending = false;
   state.tourIntroShown = true;
+  state.tourMode = false;
   activateReviewTab("briefing");
 }
 
@@ -4909,6 +4926,7 @@ function renderActiveTab() {
   tourReading?.sync();
   document.getElementById("tour-reading-return").classList.toggle("hidden", !tourReadingReturn || state.activeTab !== "diff");
   if (state.activeTab === "screenshots" && !availableTabs().includes("screenshots")) state.activeTab = "diff";
+  if (state.activeTab === "diff" && state.tourMode && currentStep()) rememberTourEntry();
   if (state.activeTab !== "diff") state.briefingSourceReturn = false;
   for (const tabName of ["briefing", "diff", "call-flows", "structural-blast-radius", "archify", "sequence", "dry-runs", "adaptive", "findings", "activity", "conversations", "screenshots", "pull-request"]) {
     const active = state.activeTab === tabName;
@@ -5147,8 +5165,10 @@ function updateCurrentStepReturnVisibility() {
   updateBriefingSourceReturnVisibility();
   currentStepReturnFrame = null;
   const button = elements["current-step-return"];
-  const paused = state.tourMode === false;
-  if (!state.session || !currentStep() || (paused ? !reviewIsOpen() : state.activeTab !== "diff" || tourReading?.active())) {
+  const paused = state.tourMode === false && state.session?.tourState === "active"
+    && reviewIsOpen() && state.enteredTourId === currentTourId();
+  const showingTourDiff = state.tourMode && state.activeTab === "diff" && !tourReading?.active();
+  if (!state.session || (!paused && !showingTourDiff) || !currentStep()) {
     button.classList.add("hidden");
     return;
   }
@@ -5787,6 +5807,7 @@ function renderSession() {
   if (state.tourMode === null && ["changes", "briefing"].includes(state.session.launchMode)) state.tourMode = false;
   if (state.tourMode === null && state.session.outline) state.tourMode = !state.session.outline.preparation || state.session.outline.preparation.steps === "ready";
   initializeUiPreferences();
+  maybeShowTourIntro();
   state.proposalPreview = false;
   state.proposalActivityId = null;
   const repositoryName = state.session.pullRequest?.repository ?? comparison.repositoryName;
@@ -5906,7 +5927,6 @@ function renderSession() {
   elements["agent-mode"].textContent = state.session.agentSelection?.adapterId === "attached" ? "edits on request" : "read-only";
   renderAgentOptions();
   renderTour();
-  maybeShowTourIntro();
   if (state.activeTab !== "briefing" && state.session.outline && state.focusedStepId === null && !state.tourIntroPending) void focusCurrentStep();
 }
 
@@ -5922,7 +5942,6 @@ async function beginPreparedTour() {
   if (!currentStep()) return;
   state.tourIntroPending = false;
   state.tourIntroReturn = false;
-  state.tourStarted = true;
   state.agentPane = "tour";
   elements["tour-intro-dialog"].close();
   closeBriefingSheet();
@@ -5958,9 +5977,9 @@ async function startTour(mode = "tour") {
         includeArchify: elements["include-archify"].checked,
       }),
     });
-    state.tourMode = !state.session.outline?.preparation || state.session.outline.preparation.steps === "ready";
+    state.tourMode = mode !== "briefing" && state.activeTab === "diff"
+      && (!state.session.outline?.preparation || state.session.outline.preparation.steps === "ready");
     state.agentPane = "tour";
-    state.tourStarted = true;
     state.focusedStepId = state.tourIntroPending ? null : currentStep()?.id ?? null;
     renderSession();
     elements["tour-scroll"].scrollTop = 0;
@@ -6030,6 +6049,7 @@ async function toggleTourMode() {
   if (!state.session.outline || state.busy) return;
   if (state.session.outline.preparation && state.session.outline.preparation.steps !== "ready") return toast("Tour steps are still being prepared.");
   if (state.monacoRenderer?.hasDraft()) return toast("Save or cancel the Monaco draft before leaving the tour.");
+  const wasEntered = state.enteredTourId === currentTourId();
   state.tourMode = !state.tourMode;
   if (state.tourMode) { state.briefingSourceReturn = false; state.agentPane = "tour"; }
   state.fileRequestId += 1;
@@ -6045,10 +6065,11 @@ async function toggleTourMode() {
   if (state.tourMode) {
     await ensureTourPhaseDiffs();
     await focusCurrentStep();
-    toast("Tour resumed. Diffs are scoped to this phase.");
+    if (wasEntered) toast("Tour resumed. Diffs are scoped to this phase.");
+    else toast("Tour started. Diffs are scoped to this phase.");
   } else {
     await ensureReviewDiffs();
-    toast("Tour exited. All changed files are visible.");
+    if (wasEntered) toast("Tour exited. All changed files are visible.");
   }
 }
 
@@ -7035,7 +7056,7 @@ elements["architecture-viewer-diagram"].addEventListener("click", (event) => {
   if (location) void showAnalysisFile(location.dataset.callPath, Number(location.dataset.callLine), location.dataset.callSide);
   else void showAnalysisFile(affected.dataset.flowFile);
 });
-elements["tour-mode-toggle"].addEventListener("click", toggleTourMode);
+elements["tour-mode-toggle"].addEventListener("click", () => void (state.tourMode ? toggleTourMode() : beginPreparedTour()));
 elements["previous-step"].addEventListener("click", () => navigate("previous"));
 elements["next-step"].addEventListener("click", () => void handleNextStep());
 elements["questions-toggle"].addEventListener("click", () => {

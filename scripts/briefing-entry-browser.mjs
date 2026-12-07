@@ -34,6 +34,20 @@ try {
   assert.ok(await handoff.evaluate(el => el.closest('footer').previousElementSibling.classList.contains('briefing-section')), 'The handoff follows the story');
   assert.match(await page.locator('.briefing-tour').textContent(), /Changes tab/);
 
+  console.log('CHECK Inspecting Briefing evidence before tour entry leaves the tour unstarted');
+  await page.locator('#diff-tab').click();
+  await page.getByRole('button', { name: 'Start tour', exact: true }).waitFor();
+  assert.equal(await page.locator('#current-step-return').isVisible(), false);
+  await page.locator('#briefing-tab').click();
+  await page.locator('#briefing-view .briefing-file-link').first().click();
+  await selectedTab('diff');
+  await page.locator('#briefing-source-return').waitFor();
+  await page.getByRole('button', { name: 'Start tour', exact: true }).waitFor();
+  assert.equal(await page.locator('#current-step-return').isVisible(), false);
+  await page.locator('#briefing-source-return').click();
+  await selectedTab('briefing');
+  assert.equal(await page.locator('#current-step-return').isVisible(), false);
+
   console.log('CHECK Handoff resumes the current tour stop without resetting progress');
   await handoff.click();
   await selectedTab('diff');

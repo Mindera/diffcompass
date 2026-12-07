@@ -523,7 +523,6 @@ test("tour mode scopes diffs to the current phase and can restore the baseline r
   expect(app).toContain("if (phasePaths) return state.session.comparison.files.filter((file) => phasePaths.has(file.path))");
   expect(app).toContain('const changedPathsOnly = state.tourMode || state.treeMode === "changes" || filtering');
   expect(app).toContain("async function ensureTourPhaseDiffs()");
-  expect(app).toContain('elements["tour-mode-toggle"].classList.toggle("hidden", !state.tourMode)');
   expect(app).toContain('toast("Tour exited. All changed files are visible.")');
   expect(app).toContain('toast("Tour resumed. Diffs are scoped to this phase.")');
   expect(app).toContain('{ duration: 9_000, tone: "warning" }');
@@ -1198,8 +1197,7 @@ test("the pre-tour briefing is evidence-labelled, linked, responsive, and export
   expect(app).toContain("function openBriefingDiagramViewer(kind, id)");
   expect(app).toContain('registerArchitectureDiagramInteractions(elements["tour-intro-sequence"])');
   expect(app).toContain('registerArchitectureDiagramInteractions(elements["tour-intro-call-flows"])');
-  expect(app).toContain('tourStarted: false');
-  expect(app).toContain('elements["begin-tour"].textContent = state.tourStarted ? "Close" : "Start tour"');
+  expect(app).toContain('elements["begin-tour"].textContent = state.enteredTourId === currentTourId() ? "Close" : "Start tour"');
   expect(app).toContain('elements["findings-back"].textContent = state.findingReturn?.fromBriefing ? "← Back to briefing" : "← Back to code"');
   expect(app).toContain('openFindingFromCode(target.dataset.attentionId, { fromBriefing: true })');
   expect(app).toContain("if (fromBriefing && target.path && target.line && target.side)");
