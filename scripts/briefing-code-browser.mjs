@@ -201,6 +201,13 @@ try {
   await source.locator('.briefing-code-notice').waitFor();
   await source.locator('pre.briefing-diff').waitFor();
   assert.match(await source.locator('.briefing-code-notice').textContent(), /Monaco is unavailable/);
+  await source.getByRole('button', { name: 'Open full file', exact: true }).click();
+  const fileDialog = page.getByRole('dialog', { name: 'cart.ts' });
+  await fileDialog.locator('.briefing-code-notice').waitFor();
+  await fileDialog.locator('.briefing-cited-lines .syntax-token').first().waitFor();
+  assert.equal(await fileDialog.locator('.briefing-code-frame').count(), 0);
+  await fileDialog.getByRole('button', { name: 'Back to briefing' }).click();
+  assert.equal(await page.locator('#diff-renderer').inputValue(), 'monaco');
   assert.deepEqual(errors, []);
   console.log('PASS explicit Shiki selection and reported load-failure fallback');
 } finally {

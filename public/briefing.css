@@ -144,6 +144,8 @@ html.map-pane-resizing iframe { pointer-events: none !important; }
 .briefing-full-file h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .briefing-full-file button { flex-shrink: 0; }
 .briefing-file-body { overflow: auto; min-height: 0; }
+.briefing-file-monaco { position: relative; height: 80dvh; }
+.briefing-file-monaco .briefing-code-frame { position: absolute; inset: 0; }
 .briefing-file-body > p { padding: 0 18px; }
 .briefing-file-body pre { margin: 0; padding: 12px 0; width: max-content; min-width: 100%; font: 12px/1.7 var(--font-mono, monospace); }
 .briefing-file-chunk { display: grid; grid-template-columns: 5em 1fr; padding-right: 1em; border-left: 3px solid transparent; }

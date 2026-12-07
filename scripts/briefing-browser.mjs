@@ -52,6 +52,8 @@ try {
   const marked = dialog.locator('.briefing-cited-lines > span:last-child');
   await marked.waitFor();
   assert.equal(await marked.textContent(), (await cited.locator('.briefing-line-content').allTextContents()).join('\n'));
+  assert.ok(await marked.locator('.syntax-token').evaluateAll(tokens => new Set(tokens.map(token => getComputedStyle(token).color)).size > 1), 'The cited code has syntax colors');
+  assert.ok(await dialog.locator('.briefing-file-chunk:not(.briefing-cited-lines) .syntax-token').count() > 0, 'The surrounding full file is highlighted too');
   assert.ok(await dialog.locator('.briefing-file-chunk:not(.briefing-cited-lines)').count() > 0);
   await dialog.getByRole('button', { name: 'Back to briefing' }).click();
   assert.ok(await fullFile.evaluate(el => el === document.activeElement));
@@ -255,6 +257,25 @@ try {
   await page.keyboard.press('Shift+ArrowRight');
   assert.equal(await page.locator('#briefing-inspector').textContent(), inspected, 'Selecting Monaco text does not select its card');
   assert.ok(await frame.evaluate(() => window.monaco.editor.getEditors().some(editor => editor.hasTextFocus() && !editor.getSelection().isEmpty())), 'Monaco code remains selectable');
+  await fullFile.click();
+  const fileFrame = dialog.frameLocator('iframe:not([hidden])');
+  await fileFrame.locator('.cited-file-line').first().waitFor();
+  const file = await fileFrame.locator('body').evaluate(() => {
+    const [editor] = monaco.editor.getEditors(), model = editor.getModel();
+    const citation = model.getAllDecorations().find(d => d.options.className === 'cited-file-line').range;
+    return { readOnly: editor.getOption(monaco.editor.EditorOption.readOnly), lang: model.getLanguageId(),
+      text: model.getValueInRange(citation), start: citation.startLineNumber, end: citation.endLineNumber, lines: model.getLineCount() };
+  });
+  assert.deepEqual([file.readOnly, file.lang, file.text, file.start, file.end], [true, 'typescript', evidence.quote, evidence.startLine, evidence.endLine]);
+  assert.ok(file.lines > file.end - file.start + 1, 'The modal opens the full captured file in Monaco');
+  await page.waitForFunction(() => {
+    const doc = document.querySelector('.briefing-full-file iframe')?.contentDocument;
+    return doc && new Set([...doc.querySelectorAll('.view-line span[class^="mtk"]')].map(t => doc.defaultView.getComputedStyle(t).color)).size > 1;
+  });
+  await fileFrame.locator('.view-line').first().click();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  assert.ok(await fullFile.evaluate(el => el === document.activeElement));
   assert.deepEqual(snippetRequests, [], 'Saved snippet viewers never request repository source or session APIs');
   await page.reload(); await waitForSession(page); await page.locator('#briefing-tab').click();
   await page.locator('[data-briefing-section="intent"]').click();

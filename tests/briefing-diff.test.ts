@@ -6,7 +6,7 @@ import { buildBriefing, resolveBriefingQuestion, validBriefingDocument } from ".
 import { briefingEvidenceText, captureBriefingDiffs, validBriefingDiff } from "../src/briefing-diff.ts";
 import { briefingMarkdown, withBriefingExport } from "../src/briefing-export.ts";
 import { briefingPassages, compareBriefingExcerpts } from "../src/briefing-excerpts.ts";
-import { loadCapturedSource, readBriefingFile } from "../src/diff-sources.ts";
+import { loadBriefingFile, loadCapturedSource, readBriefingFile } from "../src/diff-sources.ts";
 import { loadComparison } from "../src/git.ts";
 import { runProcess } from "../src/process.ts";
 import type { GitComparison, TourOutline } from "../src/types.ts";
@@ -117,6 +117,10 @@ test("the full file uses the cited blob for old, changed and supporting source",
     const e = (await documentFor(path, side, 1)).evidence[0]!;
     const full = await readBriefingFile(root, e);
     expect(full).toBe((await loadCapturedSource(comparison, side, path)).text);
+    expect(await loadBriefingFile(root, e)).toEqual({ text: full });
+    const highlighted = await loadBriefingFile(root, e, "diffcompass");
+    expect(highlighted.tokens?.map(line => line.map(t => t.content).join("")).join("\n")).toBe(full);
+    expect(new Set(highlighted.tokens?.flat().map(t => t.dark)).size).toBeGreaterThan(1);
     await expect(readBriefingFile(root, { ...e, quote: "mismatched citation" })).rejects.toThrow("does not match");
     await expect(readBriefingFile(root, { ...e, available: false })).rejects.toThrow("no verified source");
   }

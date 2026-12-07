@@ -5,7 +5,9 @@ import { existsSync } from "node:fs";
 import { buildReadingCases } from "./content.ts";
 import { highlightGroups, type HighlightGroup } from "../../src/highlight.ts";
 import { monacoAsset } from "../../src/monaco-assets.ts";
-import { readBriefingFile } from "../../src/diff-sources.ts";
+import { loadBriefingFile } from "../../src/diff-sources.ts";
+import { loadGlobalDiffRenderer } from "../../src/diff-preferences.ts";
+import { reviewSessionDirectory } from "../../src/session-library.ts";
 import { briefingReaderScript } from "../../src/briefing-excerpts.ts";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -41,7 +43,6 @@ for (const { document } of cases) {
     delete diagram.archifyHtml;
   }
 }
-const payload = JSON.stringify({ cases, highlighted });
 const publicFile = (name: string) => resolve(repository, "public", name);
 const localFile = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 const assets: Record<string, { type: string; body: string }> = {
@@ -54,7 +55,6 @@ const assets: Record<string, { type: string; body: string }> = {
   "/diagram-labels.js": { type: "text/javascript", body: await Bun.file(publicFile("diagram-labels.js")).text() },
   "/mermaid.js": { type: "text/javascript", body: await Bun.file(resolve(repository, "node_modules/mermaid/dist/mermaid.min.js")).text() },
   "/styles.css": { type: "text/css", body: (await Promise.all(["styles.css", "call-tree.css", "map-nodes.css", "briefing.css"].map(name => Bun.file(publicFile(name)).text()))).join("\n") },
-  "/cases.json": { type: "application/json", body: payload },
 };
 const portIndex = process.argv.indexOf("--port");
 const port = portIndex === -1 ? 47561 : Number(process.argv[portIndex + 1]);
@@ -71,10 +71,14 @@ const server = Bun.serve({
       } });
     }
     if (request.method !== "GET") return new Response("This reading prototype is read-only.", { status: 405 });
+    if (url.pathname === "/cases.json") {
+      const diffRenderer = await loadGlobalDiffRenderer(reviewSessionDirectory());
+      return Response.json({ cases, highlighted, diffRenderer }, { headers: { "cache-control": "no-store" } });
+    }
     if (url.pathname === "/api/briefing/source") {
       const item = captured.find(item => item.documents.outcome.id === url.searchParams.get("documentId"));
       const evidence = item?.documents.outcome.evidence.find(e => e.id === url.searchParams.get("evidenceId"));
-      try { return Response.json({ text: await readBriefingFile(item?.sourceRepository ?? repository, evidence) }); }
+      try { return Response.json(await loadBriefingFile(item?.sourceRepository ?? repository, evidence, url.searchParams.has("theme") ? "diffcompass" : undefined)); }
       catch { return new Response("The captured file is unavailable.", { status: 404 }); }
     }
     const monaco = await monacoAsset(url.pathname);

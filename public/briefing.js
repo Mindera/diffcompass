@@ -375,35 +375,58 @@ function createBriefingReader(options) {
     const counts = added || removed ? `<span class="briefing-diff-added">+${added}</span> <span class="briefing-diff-removed">−${removed}</span>${e.diff.rows.some(r => r.kind === "meta" && r.content.startsWith("… ")) ? " shown" : ""}` : paired ? "Identical excerpts" : "Unchanged context";
     return `<div class="briefing-diff-summary">${paired ? '<span class="briefing-diff-title">Excerpt diff</span>' : ""}<span>${counts}</span></div><pre class="briefing-diff" aria-label="${paired ? "Diff of cited excerpts" : "Before and after code diff"}"><code>${codeRowsHtml(e)}</code></pre>`;
   }
+  function renderHighlightedFile(body, evidence, { text, tokens }) {
+    const lines = text.split(/\r?\n/);
+    if (lines.at(-1) === "" && evidence.endLine < lines.length) lines.pop();
+    function chunk(first, last, cited = false) {
+      if (first > last) return "";
+      const content = lines.slice(first - 1, last);
+      const code = content.map((line, i) => tokens?.[first - 1 + i]?.map(token => options.tokenHtml(token)).join("") ?? esc(line));
+      return `<span class="briefing-file-chunk${cited ? " briefing-cited-lines" : ""}"><span aria-hidden="true" class="briefing-file-gutter">${content.map((_, i) => first + i).join("\n")}</span><span>${code.join("\n")}</span></span>`;
+    }
+    body.innerHTML = `<pre><code>${chunk(1, evidence.startLine - 1)}${chunk(evidence.startLine, evidence.endLine, true)}${chunk(evidence.endLine + 1, lines.length)}</code></pre>`;
+    const cited = body.querySelector(".briefing-cited-lines");
+    body.scrollTop += cited.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 3;
+  }
   async function openFullFile(e, opener) {
+    const documentId = document.id;
     const dialog = window.document.createElement("dialog");
     dialog.className = "briefing-full-file";
     dialog.setAttribute("aria-labelledby", `briefing-file-title-${readerId}`);
     dialog.innerHTML = `<header><div><h2 id="briefing-file-title-${readerId}">${esc(e.path.split("/").at(-1))}</h2><span class="briefing-source-label">${esc(e.path)} · ${sourceVersion(e)} · ${lineRange(e.startLine, e.endLine)}</span></div><button type="button" class="button secondary" autofocus>Back to briefing</button></header><div class="briefing-file-body" tabindex="0" role="region" aria-label="Full file"><p role="status">Loading file…</p></div>`;
     const body = dialog.querySelector(".briefing-file-body");
+    const status = body.querySelector("[role=status]");
+    let dispose;
     dialog.querySelector("button").onclick = () => dialog.close();
-    dialog.addEventListener("close", () => { dialog.remove(); if (opener.isConnected) opener.focus({ preventScroll: true }); }, { once: true });
+    dialog.addEventListener("close", () => {
+      dispose?.();
+      dialog.remove();
+      if (opener.isConnected) opener.focus({ preventScroll: true });
+    }, { once: true });
     window.document.body.append(dialog);
     dialog.showModal();
     try {
-      const text = await options.loadFullSource(document.id, e.id);
+      const monaco = codeRenderer?.wantsMonaco();
+      const file = await options.loadFullSource(documentId, e.id, !monaco);
       if (!dialog.open) return;
-      const lines = text.split(/\r?\n/);
-      if (lines.at(-1) === "" && e.endLine < lines.length) lines.pop();
-      const chunks = [];
-      function chunk(first, last, cited = false) {
-        if (first > last) return;
-        const content = lines.slice(first - 1, last);
-        chunks.push(`<span class="briefing-file-chunk${cited ? " briefing-cited-lines" : ""}"><span aria-hidden="true" class="briefing-file-gutter">${content.map((_, i) => first + i).join("\n")}</span><span>${esc(content.join("\n"))}</span></span>`);
-      }
-      chunk(1, e.startLine - 1);
-      chunk(e.startLine, e.endLine, true);
-      chunk(e.endLine + 1, lines.length);
-      body.innerHTML = `<pre><code>${chunks.join("")}</code></pre>`;
-      const cited = body.querySelector(".briefing-cited-lines");
-      body.scrollTop += cited.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 3;
+      if (!monaco) { renderHighlightedFile(body, e, file); return; }
+      body.classList.add("briefing-file-monaco");
+      dispose = codeRenderer.openFile(body, e, file.text, {
+        ready() { status.remove(); },
+        close() { dialog.close(); },
+        async failed() {
+          if (!dialog.open) return;
+          status.className = "briefing-code-notice";
+          status.textContent = "Monaco is unavailable. Showing the saved file.";
+          body.before(status);
+          const highlighted = await options.loadFullSource(documentId, e.id, true).catch(() => file);
+          if (!dialog.open) return;
+          body.classList.remove("briefing-file-monaco");
+          renderHighlightedFile(body, e, highlighted);
+        },
+      });
     } catch (error) {
-      if (dialog.open) body.querySelector("p").textContent = error.message;
+      if (dialog.open) status.textContent = error.message;
     }
   }
   function evidenceHtml(e, reason) {

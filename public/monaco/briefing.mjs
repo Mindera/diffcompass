@@ -6,6 +6,7 @@ const host = parent !== window && parent.location.origin === location.origin ? p
 const models = [], editors = [];
 let disposed = false, resize, paint;
 function dispose() {
+  if (disposed) return;
   disposed = true; resize?.disconnect(); cancelAnimationFrame(paint);
   for (const { editor } of editors) editor.dispose();
   for (const model of models) model.dispose();
@@ -23,6 +24,33 @@ async function start() {
   const languageFor = path => monaco.languages.getLanguages().find(item => item.extensions?.some(extension => path.endsWith(extension)) || item.filenames?.includes(path.split("/").at(-1)))?.id || "plaintext";
   const root = document.getElementById("excerpts");
   let currentView = payload.view;
+  const readingOptions = {
+    readOnly: true, domReadOnly: true, editContext: false,
+    fontSize: 12, lineHeight: 20, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+    minimap: { enabled: false }, scrollBeyondLastLine: false, glyphMargin: false,
+    renderLineHighlight: "none", padding: { top: 8, bottom: 8 },
+  };
+  if (payload.fullFile) {
+    const { text, startLine, endLine } = payload.fullFile;
+    root.className = "full-file-editor";
+    const model = monaco.editor.createModel(text, languageFor(payload.path));
+    models.push(model);
+    const editor = monaco.editor.create(root, { ...readingOptions, model, ariaLabel: `Full file: ${payload.path}`,
+      automaticLayout: true, folding: false, wordWrap: currentView.wrap === "wrap" ? "on" : "off" });
+    editors.push({ editor });
+    const range = new monaco.Range(startLine, 1, endLine, model.getLineMaxColumn(endLine));
+    editor.createDecorationsCollection([{ range, options: { isWholeLine: true, className: "cited-file-line", linesDecorationsClassName: "cited-file-gutter" } }]);
+    editor.addCommand(monaco.KeyCode.Escape, () => host.close(), "!findWidgetVisible");
+    host.ready({ dispose, theme(value) { applyTheme(value.syntax, value.light); },
+      view(value) { editor.updateOptions({ wordWrap: value.wrap === "wrap" ? "on" : "off" }); } });
+    if (!disposed) {
+      // The parent reveals the iframe on ready. Measure its visible viewport before scrolling.
+      editor.layout();
+      editor.setPosition(range.getStartPosition());
+      editor.revealRangeInCenter(range, monaco.editor.ScrollType.Immediate);
+    }
+    return;
+  }
   function viewOptions() {
     const wrap = currentView.wrap === "wrap" ? "on" : "off";
     // Monaco disables wrapping on the hidden original editor in Unified.
@@ -53,13 +81,10 @@ async function start() {
       return result;
     }
     const options = {
-      readOnly: true, domReadOnly: true, editContext: false, ...viewOptions(),
-      fontSize: 12, lineHeight: 20, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-      minimap: { enabled: false }, renderOverviewRuler: false, overviewRulerLanes: 0,
-      scrollBeyondLastLine: false, folding: false,
-      glyphMargin: false, lineDecorationsWidth: 12, renderLineHighlight: "none",
+      ...readingOptions, ...viewOptions(), renderOverviewRuler: false, overviewRulerLanes: 0,
+      folding: false, lineDecorationsWidth: 12,
       scrollbar: { vertical: "hidden", horizontal: "auto", alwaysConsumeMouseWheel: false },
-      contextmenu: false, padding: { top: 8, bottom: 8 }, automaticLayout: false,
+      contextmenu: false, automaticLayout: false,
     };
     let editor, panes;
     if (rows[0].kind === "source") {

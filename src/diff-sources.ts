@@ -3,6 +3,7 @@ import { runProcess } from "./process.ts";
 import { HttpError } from "./validation.ts";
 import type { GitComparison } from "./types.ts";
 import type { BriefingEvidence } from "./briefing.ts";
+import { highlightGroups, type SyntaxTheme } from "./highlight.ts";
 
 export const MAX_SOURCE_BYTES = 256_000;
 const oid = /^[a-f0-9]{40,64}$/;
@@ -63,6 +64,14 @@ export async function readBriefingFile(repositoryRoot: string, e: BriefingEviden
   });
   if (text.split(/\r?\n/).slice(e.startLine - 1, e.endLine).join("\n") !== e.quote) throw new HttpError(409, "The saved file does not match this citation.");
   return text;
+}
+
+export async function loadBriefingFile(repositoryRoot: string, evidence: BriefingEvidence | undefined, theme?: SyntaxTheme) {
+  const text = await readBriefingFile(repositoryRoot, evidence);
+  if (!theme || !evidence) return { text };
+  // Tokenize from the start of the captured file so multiline tokens keep their context.
+  const [group] = await highlightGroups([{ id: evidence.id, path: evidence.path, lines: text.split(/\r?\n/) }], theme).catch(() => []);
+  return { text, tokens: group?.lines };
 }
 
 export async function loadDiffSource(comparison: GitComparison, comparisonId: string, path: string) {

@@ -46,7 +46,7 @@ import { ProcessError } from "./process.ts";
 import { ReviewError } from "./errors.ts";
 import { exportReview, htmlHighlightGroups, type ExportFormat } from "./export.ts";
 import { loadRepositoryFile } from "./git.ts";
-import { diffSourceIdentity, diffSourceManifest, loadDiffSource, readBriefingFile } from "./diff-sources.ts";
+import { diffSourceIdentity, diffSourceManifest, loadBriefingFile, loadDiffSource } from "./diff-sources.ts";
 import { highlightGroups, SYNTAX_THEMES, type HighlightGroup, type SyntaxTheme } from "./highlight.ts";
 import { resolveSymbolPeek } from "./symbol-peek.ts";
 import { ReviewSession } from "./session.ts";
@@ -253,7 +253,8 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
         const document = session.outline?.briefing;
         if (!document || document.id !== url.searchParams.get("documentId")) throw new HttpError(409, "This briefing has changed. Reopen the citation.");
         const e = document.evidence.find(source => source.id === url.searchParams.get("evidenceId"));
-        return json({ text: await readBriefingFile(session.comparison.repositoryRoot, e) });
+        const theme = url.searchParams.get("theme");
+        return json(await loadBriefingFile(session.comparison.repositoryRoot, e, theme === null ? undefined : enumValue(theme, "theme", SYNTAX_THEMES)));
       }
       if (request.method === "GET" && url.pathname === "/api/diff/sources") {
         const comparison = session.comparison;
