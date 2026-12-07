@@ -27,11 +27,16 @@ try {
   const original = doc.evidence.find(item => item.id === 'total-body');
   const excerpts = [1, 3].map(offset => ({ ...original, id: `exact-${offset}`,
     startLine: original.startLine + offset, endLine: original.startLine + offset, quote: original.quote.split('\n')[offset] }));
-  doc.evidence.push(...excerpts);
+  const prior = evidence.diff.rows.filter(row => row.oldLine && row.content.trim()).slice(0, 2).map(row => ({
+    ...evidence, id: `prior-${row.oldLine}`, side: 'old', blob: evidence.diff.blobs.old, startLine: row.oldLine, endLine: row.oldLine, quote: row.content,
+  }));
+  doc.evidence.push(...excerpts, ...prior);
   doc.sections.push({ id: 'cited-ranges', title: 'Cited ranges', blocks: [
     ...excerpts.map(e => ({ id: `cite-${e.id}`, kind: 'source', evidenceId: e.id })),
+    { id: 'paired-before', kind: 'source', evidenceId: prior[0].id },
     { id: 'again', kind: 'prose', text: 'The second citation is used again.' },
     { id: 'repeat-exact', kind: 'source', evidenceId: excerpts[1].id },
+    { id: 'standalone-before', kind: 'source', evidenceId: prior[1].id },
   ] });
   // Exercise wrapping on a cited line, independently of the larger saved diff.
   evidence.quote += ' // ' + 'long captured context '.repeat(20);
@@ -47,12 +52,16 @@ try {
   await page.locator('#briefing-tab').click();
   await source.locator('code span[style]').first().waitFor();
   const group = reader.locator('#briefing-section-cited-ranges');
-  assert.equal(await group.locator('.briefing-excerpt').count(), 1);
-  assert.deepEqual(await group.locator('.briefing-line-content').allTextContents(), excerpts.map(e => e.quote));
-  assert.deepEqual(await group.locator('[data-source-line]').evaluateAll(rows => rows.map(r => Number(r.dataset.sourceLine))), excerpts.map(e => e.startLine));
+  const groupedExcerpt = group.locator(`[data-evidence-id="${excerpts[0].id}"]`);
+  assert.equal(await group.locator('.briefing-excerpt').count(), 3);
+  assert.match(await groupedExcerpt.locator('.briefing-source-label').innerText(), / · After this change · /);
+  assert.match(await group.locator('[data-briefing-block="paired-before"] .briefing-source-label').innerText(), / · How the code above looked before this change · /);
+  assert.match(await group.locator('[data-briefing-block="standalone-before"] .briefing-source-label').innerText(), / · Before this change · /);
+  assert.deepEqual(await groupedExcerpt.locator('.briefing-line-content').allTextContents(), excerpts.map(e => e.quote));
+  assert.deepEqual(await groupedExcerpt.locator('[data-source-line]').evaluateAll(rows => rows.map(r => Number(r.dataset.sourceLine))), excerpts.map(e => e.startLine));
   assert.equal(await group.locator('.briefing-diff-note').textContent(), `L${original.startLine + 2} omitted`);
   await group.getByRole('button', { name: /^Revisit/ }).click();
-  assert.ok(await group.locator('.briefing-excerpt').evaluate(el => document.activeElement === el));
+  assert.ok(await groupedExcerpt.evaluate(el => document.activeElement === el));
   await reader.locator('[data-briefing-layout="unified"]').focus();
   await page.locator('[data-briefing-section="intent"]').click();
   assert.equal(await reader.locator('[data-briefing-layout="unified"]').getAttribute('aria-pressed'), 'true');

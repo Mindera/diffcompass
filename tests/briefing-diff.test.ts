@@ -53,9 +53,25 @@ test("a citation on either side includes the actual replacement with old/new lin
     expect(diff.rows).toContainEqual({ kind: "addition", content: "const value = subtotal * 0.9;", oldLine: null, newLine: 3 });
     expect(diff.rows).toContainEqual({ kind: "context", content: "// context 0", oldLine: 3, newLine: 4 });
     const selected = resolveBriefingQuestion(doc, { documentId: doc.id, items: [{ blockId: "snippet" }] });
-    expect(selected.items[0]!.text).toBe(`calc.ts:2–2 (${side === "old" ? "Before" : "After"})\n${doc.evidence[0]!.quote}`);
+    expect(selected.items[0]!.text).toBe(`calc.ts:2–2 (${side === "old" ? "Before" : "After"} this change)\n${doc.evidence[0]!.quote}`);
     expect(selected.items[0]!.evidence[0]!.diff).toBeUndefined();
   }
+});
+
+test("Markdown refers to the code above only for adjacent comparison excerpts in one section", async () => {
+  const doc = await documentFor("calc.ts", "new", 2);
+  const old = (await documentFor("calc.ts", "old", 2)).evidence[0]!;
+  doc.evidence.push({ ...old, id: "previous" });
+  const before = { kind: "source" as const, evidenceId: "previous" };
+  const after = { kind: "source" as const, evidenceId: "code" };
+  doc.sections = [
+    { id: "implementation", title: "Implementation", blocks: [{ ...after, id: "current" }, { ...before, id: "prior" }, { ...after, id: "another" }] },
+    { id: "baseline", title: "Baseline", blocks: [{ ...before, id: "old-only" }, { ...after, id: "new-example" }, { kind: "prose", id: "explanation", text: "Earlier calculation." }, { ...before, id: "after-prose" }] },
+  ];
+  const markdown = briefingMarkdown(doc);
+  expect(markdown.match(/\(How the code above looked before this change\)/g)).toHaveLength(1);
+  expect(markdown.match(/\(Before this change\)/g)).toHaveLength(2);
+  expect(markdown.match(/\(After this change\)/g)).toHaveLength(3);
 });
 
 test("added/deleted files, CRLF, repeated signs and missing final newlines retain honest diff semantics", async () => {

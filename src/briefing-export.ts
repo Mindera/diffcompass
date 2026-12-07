@@ -3,7 +3,7 @@ import callTree from "../public/call-tree.js" with { type: "text" };
 // @ts-expect-error Bun embeds the same call-flow styles.
 import callTreeStyles from "../public/call-tree.css" with { type: "text" };
 import { briefingDiagramHtml } from "./briefing-diagrams.ts";
-import type { BriefingDocument } from "./briefing.ts";
+import { briefingSourceVersion, type BriefingDocument } from "./briefing.ts";
 import { briefingEvidenceText } from "./briefing-diff.ts";
 // @ts-expect-error Bun embeds the same reader for offline review.
 import reader from "../public/briefing.js" with { type: "text" };
@@ -16,12 +16,16 @@ export function briefingMarkdown(document?: BriefingDocument): string {
   const lines = ["## Briefing", "", escape(document.title), "", `Saved snapshot: ${document.createdAt}${document.outdated ? " (outdated)" : ""}.`, ""];
   for (const s of document.sections) {
     lines.push(`### ${escape(s.title)}`, "");
+    let afterExcerptAbove = false;
     for (const b of s.blocks) {
+      if (b.kind !== "source") afterExcerptAbove = false;
       if (b.kind === "prose") lines.push(b.basis ? `*${b.basis === "stated" ? "Stated intent" : b.basis === "inferred" ? "Inference" : "Observed behavior"}*` : "", escape(b.text), "");
       if (b.kind === "example") lines.push("*Illustrative example*", fence(b.text, b.language), "");
       if (b.kind === "source") {
         const e = document.evidence.find(e => e.id === b.evidenceId);
-        if (e) lines.push(`[${escape(e.path)}:${e.startLine}–${e.endLine} (${e.side === "old" ? "before" : "after"})](#briefing-evidence-${e.id})`, "", e.available ? fence(e.quote) : escape(e.reason ?? "Source unavailable"), "");
+        const showsCode = e?.available && e.kind === "code";
+        if (e) lines.push(`[${escape(e.path)}:${e.startLine}–${e.endLine} (${briefingSourceVersion(e.side, afterExcerptAbove && showsCode)})](#briefing-evidence-${e.id})`, "", e.available ? fence(e.quote) : escape(e.reason ?? "Source unavailable"), "");
+        afterExcerptAbove = Boolean(showsCode && e.side === "new");
       }
       if (b.kind === "diagram") {
         const d = document.diagrams.find(d => d.id === b.diagramId); if (!d) continue;

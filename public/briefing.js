@@ -200,7 +200,10 @@ function createBriefingReader(options) {
     renderInspector(); renderChips(); restoreAnchor(); renderCode(view, narrativeEvidence); void renderDiagrams(ticket);
   }
   const lineRange = (start, end) => start === end ? `L${start}` : `L${start}–${end}`;
-  const sideName = e => e.side === "old" ? "Before" : "After";
+  function sourceVersion(e, afterExcerptAbove = false) {
+    if (e.side === "new") return "After this change";
+    return afterExcerptAbove ? "How the code above looked before this change" : "Before this change";
+  }
   function focusedExcerpt(ranges) {
     const lines = new Map();
     for (const e of ranges) e.quote.split("\n").forEach((content, i) => lines.set(e.startLine + i, content));
@@ -222,6 +225,7 @@ function createBriefingReader(options) {
   function sectionHtml(blocks, opening, firstCitations) {
     const parts = [];
     let group = [];
+    let afterExcerptAbove = false;
     function flush() {
       if (!group.length) return;
       const e = focusedExcerpt(group.map(item => item.e));
@@ -232,13 +236,15 @@ function createBriefingReader(options) {
         return options.loadFullSource ? `<button type="button" class="briefing-range-link"${target} data-briefing-file="${esc(range.id)}" title="Open full file at ${label}">${label}</button>` : `<span${target}>${label}</span>`;
       }).join(", ");
       const file = options.loadFullSource ? action("Open full file", `data-briefing-file="${esc(e.id)}"`) : "";
-      parts.push(`<article class="briefing-block briefing-source briefing-excerpt" data-briefing-block="${esc(group[0].block.id)}" data-evidence-id="${esc(e.id)}" tabindex="-1"><header class="briefing-excerpt-heading"><span class="briefing-source-label">${fileLabel(e, e.path.split("/").at(-1))} · ${sideName(e)} · ${ranges}</span>${file}${excerptQuestions(group)}</header>${sourceCodeHtml(e)}</article>`);
+      parts.push(`<article class="briefing-block briefing-source briefing-excerpt" data-briefing-block="${esc(group[0].block.id)}" data-evidence-id="${esc(e.id)}" tabindex="-1"><header class="briefing-excerpt-heading"><span class="briefing-source-label">${fileLabel(e, e.path.split("/").at(-1))} · ${sourceVersion(e, afterExcerptAbove)} · ${ranges}</span>${file}${excerptQuestions(group)}</header>${sourceCodeHtml(e)}</article>`);
+      afterExcerptAbove = e.side === "new";
       group = [];
     }
     for (const [i, block] of blocks.entries()) {
       const e = block.kind === "source" && document.evidence.find(item => item.id === block.evidenceId);
       if (e?.kind !== "code" || !e.available) {
         flush();
+        afterExcerptAbove = false;
         if (e?.available) narrativeEvidence.push(e);
         parts.push(blockHtml(block, opening && i === 0));
         continue;
@@ -246,7 +252,8 @@ function createBriefingReader(options) {
       const key = JSON.stringify([e.path, e.side, e.blob, e.startLine, e.endLine]);
       if (firstCitations.has(key)) {
         flush();
-        const label = `Revisit ${e.path.split("/").at(-1)} · ${sideName(e)} · ${lineRange(e.startLine, e.endLine)}`;
+        afterExcerptAbove = false;
+        const label = `Revisit ${e.path.split("/").at(-1)} · ${sourceVersion(e)} · ${lineRange(e.startLine, e.endLine)}`;
         parts.push(`<div class="briefing-block briefing-repeat" data-briefing-block="${esc(block.id)}">${action(label, `data-briefing-revisit="${esc(firstCitations.get(key))}"`)}${excerptQuestions([{ block, e }])}</div>`);
         continue;
       }
@@ -319,11 +326,11 @@ function createBriefingReader(options) {
     const diff = e.kind === "code" ? e.diff : undefined;
     const path = diff?.available && diff.oldPath && diff.newPath && diff.oldPath !== diff.newPath ? `${diff.oldPath} → ${diff.newPath}` : e.path;
     const file = fileLabel(e, path);
-    if (e.excerptRows) return `${file} · ${sideName(e)} · ${lineRange(e.startLine, e.endLine)}`;
+    if (e.excerptRows) return `${file} · ${sourceVersion(e)} · ${lineRange(e.startLine, e.endLine)}`;
     if (e.kind === "code") {
       return `${file} · diff`;
     }
-    return `${esc(e.kind === "document" ? "Documentary evidence · " : "")}${file}:${e.startLine}–${e.endLine} · ${e.side === "old" ? "before" : "after"}`;
+    return `${esc(e.kind === "document" ? "Documentary evidence · " : "")}${file}:${e.startLine}–${e.endLine} · ${sourceVersion(e)}`;
   }
   function sourceLines(e) {
     return e.kind === "code" ? e.diff?.available ? e.diff.rows.map(r => r.content) : [] : e.quote.split("\n");
@@ -358,7 +365,7 @@ function createBriefingReader(options) {
   }
   function sourceCodeHtml(e) {
     if (!e?.available) return `<p class="muted">${esc(e?.reason ?? "Source unavailable")}</p>`;
-    if (e.excerptRows) return `<pre class="briefing-diff briefing-cited-code" aria-label="${sideName(e)} source excerpt"><code>${codeRowsHtml(e)}</code></pre>`;
+    if (e.excerptRows) return `<pre class="briefing-diff briefing-cited-code" aria-label="Source excerpt · ${sourceVersion(e)}"><code>${codeRowsHtml(e)}</code></pre>`;
     if (e.kind !== "code") return `<pre><code>${codeRowsHtml(e)}</code></pre>`;
     if (!e.diff?.available) return `<p class="muted">${esc(e.diff?.reason ?? "Diff unavailable in this saved Briefing. Regenerate the Briefing to capture it.")}</p>`;
     const added = e.diff.rows.filter(r => r.kind === "addition").length, removed = e.diff.rows.filter(r => r.kind === "deletion").length;
@@ -368,7 +375,7 @@ function createBriefingReader(options) {
     const dialog = window.document.createElement("dialog");
     dialog.className = "briefing-full-file";
     dialog.setAttribute("aria-labelledby", `briefing-file-title-${readerId}`);
-    dialog.innerHTML = `<header><div><h2 id="briefing-file-title-${readerId}">${esc(e.path.split("/").at(-1))}</h2><span class="briefing-source-label">${esc(e.path)} · ${sideName(e)} · ${lineRange(e.startLine, e.endLine)}</span></div><button type="button" class="button secondary" autofocus>Back to briefing</button></header><div class="briefing-file-body" tabindex="0" role="region" aria-label="Full file"><p role="status">Loading file…</p></div>`;
+    dialog.innerHTML = `<header><div><h2 id="briefing-file-title-${readerId}">${esc(e.path.split("/").at(-1))}</h2><span class="briefing-source-label">${esc(e.path)} · ${sourceVersion(e)} · ${lineRange(e.startLine, e.endLine)}</span></div><button type="button" class="button secondary" autofocus>Back to briefing</button></header><div class="briefing-file-body" tabindex="0" role="region" aria-label="Full file"><p role="status">Loading file…</p></div>`;
     const body = dialog.querySelector(".briefing-file-body");
     dialog.querySelector("button").onclick = () => dialog.close();
     dialog.addEventListener("close", () => { dialog.remove(); if (opener.isConnected) opener.focus({ preventScroll: true }); }, { once: true });
@@ -536,7 +543,7 @@ function createBriefingReader(options) {
       if (attachments.length >= 8) return options.notify?.("Attach at most eight items to a question.");
       const evidence = document.evidence.filter(source => (e?.evidenceIds ?? (b.kind === "source" ? [b.evidenceId] : [])).includes(source.id));
       const citation = b.kind === "source" ? evidence[0] : undefined;
-      const label = citation ? `${citation.path.split("/").at(-1)} · ${sideName(citation)} · ${lineRange(citation.startLine, citation.endLine)}` : e?.label ?? d?.title ?? quote?.slice(0, 80) ?? b.text?.slice(0, 80) ?? "Passage";
+      const label = citation ? `${citation.path.split("/").at(-1)} · ${sourceVersion(citation)} · ${lineRange(citation.startLine, citation.endLine)}` : e?.label ?? d?.title ?? quote?.slice(0, 80) ?? b.text?.slice(0, 80) ?? "Passage";
       attachments.push({ key, documentId: document.id, blockId, ...(elementId ? { elementId } : {}), ...(quote ? { quote } : {}), label, snapshot: { label, text: quote ?? b.text ?? e?.label ?? d?.title ?? "", evidence: citation ? evidence.map(({ diff, ...source }) => source) : evidence } });
     }
     // Inline code already shows its evidence. Asking attaches that excerpt
