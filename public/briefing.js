@@ -214,7 +214,7 @@ function createBriefingReader(options) {
     }
     return { ...ranges[0], excerptRows, excerptRanges: ranges };
   }
-  function excerptQuestions(group, label = "Ask about this code excerpt") {
+  function excerptQuestions(group, label = "Ask about this excerpt") {
     if (!options.onAsk) return "";
     if (group.length === 1) return action("Ask", `data-briefing-ask="${esc(group[0].block.id)}" aria-label="${esc(label)}"`);
     const choices = group.map(({ block, e }) => action(`Ask about ${lineRange(e.startLine, e.endLine)}`, `data-briefing-ask="${esc(block.id)}"`));
@@ -222,7 +222,7 @@ function createBriefingReader(options) {
   }
   function excerptHeading(group, { paired = false, fullPath = false } = {}) {
     const { block, e } = group[0];
-    const path = fullPath ? e.path : e.path.split("/").at(-1);
+    const path = fullPath || e.kind === "document" ? e.path : e.path.split("/").at(-1);
     const file = fileLabel(e, path);
     const version = sourceVersion(e);
     const ranges = group.map(({ block, e: range }, i) => {
@@ -233,15 +233,13 @@ function createBriefingReader(options) {
     const open = options.loadFullSource ? action("Open full file", `data-briefing-file="${esc(e.id)}"${paired ? ` aria-label="Open full file · ${esc(path)} · ${version}"` : ""}`) : "";
     const attrs = paired && e.side === "old" ? ` data-briefing-block="${esc(block.id)}"` : "";
     const label = paired ? `<strong>${version}</strong> · ${file}` : `${file} · ${version}`;
+    const provenance = e.kind === "document" ? "Documentary evidence · " : "";
     const ask = excerptQuestions(group, paired ? `Ask about ${path} · ${version}` : undefined);
-    return `<header class="briefing-excerpt-heading"${attrs}><span class="briefing-source-label">${label} · ${ranges}</span>${open}${ask}</header>`;
+    return `<header class="briefing-excerpt-heading"${attrs}><span class="briefing-source-label">${provenance}${label} · ${ranges}</span>${open}${ask}</header>`;
   }
   function sectionHtml(passages, opening) {
     return passages.map((passage, i) => {
-      if (passage.kind === "block") {
-        if (passage.e?.available) narrativeEvidence.push(passage.e);
-        return blockHtml(passage.block, opening && i === 0);
-      }
+      if (passage.kind === "block") return blockHtml(passage.block, opening && i === 0);
       if (passage.kind === "revisit") {
         const { block, e } = passage.citation;
         const label = `Revisit ${e.path.split("/").at(-1)} · ${sourceVersion(e)} · ${lineRange(e.startLine, e.endLine)}`;
@@ -332,11 +330,11 @@ function createBriefingReader(options) {
     return `${esc(e.kind === "document" ? "Documentary evidence · " : "")}${file}:${e.startLine}–${e.endLine} · ${sourceVersion(e)}`;
   }
   function sourceLines(e) {
-    return e.kind === "code" ? e.diff?.available ? e.diff.rows.map(r => r.content) : [] : e.quote.split("\n");
+    return e.diff?.available ? e.diff.rows.map(r => r.content) : e.quote.split("\n");
   }
   function codeRowsHtml(e, tokens, oldTokens = tokens) {
     if (e.excerptRows) return e.excerptRows.map((row, i) => row.kind === "meta" ? `<span class="briefing-diff-note">${esc(row.content)}</span>` : `<span class="briefing-code-line" data-source-line="${row.line}"><span class="briefing-diff-number" aria-hidden="true">${row.line}</span><span class="briefing-line-content">${tokens?.[i] ? tokens[i].map(token => options.tokenHtml(token)).join("") : esc(row.content)}</span></span>`).join("");
-    if (e.kind !== "code") return e.quote.split("\n").map((line, i) => `<span class="briefing-code-line"><span class="briefing-line-number">${e.startLine + i}</span>${tokens?.[i] ? tokens[i].map(token => options.tokenHtml(token)).join("") : esc(line)}</span>`).join("");
+    if (!e.diff?.available) return e.quote.split("\n").map((line, i) => `<span class="briefing-code-line"><span class="briefing-line-number">${e.startLine + i}</span>${tokens?.[i] ? tokens[i].map(token => options.tokenHtml(token)).join("") : esc(line)}</span>`).join("");
     const content = (i, side) => {
       const line = (side === "old" ? oldTokens : tokens)?.[i];
       return line ? line.map(token => options.tokenHtml(token)).join("") : esc(e.diff.rows[i].content);
@@ -368,8 +366,10 @@ function createBriefingReader(options) {
   function sourceCodeHtml(e) {
     if (!e?.available) return `<p class="muted">${esc(e?.reason ?? "Source unavailable")}</p>`;
     if (e.excerptRows) return `<pre class="briefing-diff briefing-cited-code" aria-label="Source excerpt · ${sourceVersion(e)}"><code>${codeRowsHtml(e)}</code></pre>`;
-    if (e.kind !== "code") return `<pre><code>${codeRowsHtml(e)}</code></pre>`;
-    if (!e.diff?.available) return `<p class="muted">${esc(e.diff?.reason ?? "Diff unavailable in this saved Briefing. Regenerate the Briefing to capture it.")}</p>`;
+    if (!e.diff?.available) {
+      if (e.kind === "document") return `<pre><code>${codeRowsHtml(e)}</code></pre>`;
+      return `<p class="muted">${esc(e.diff?.reason ?? "Diff unavailable in this saved Briefing. Regenerate the Briefing to capture it.")}</p>`;
+    }
     const added = e.diff.rows.filter(r => r.kind === "addition").length, removed = e.diff.rows.filter(r => r.kind === "deletion").length;
     const paired = Boolean(e.excerptRanges);
     const counts = added || removed ? `<span class="briefing-diff-added">+${added}</span> <span class="briefing-diff-removed">−${removed}</span>${e.diff.rows.some(r => r.kind === "meta" && r.content.startsWith("… ")) ? " shown" : ""}` : paired ? "Identical excerpts" : "Unchanged context";

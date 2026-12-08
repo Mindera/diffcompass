@@ -15,9 +15,9 @@ export function briefingPassages(blocks: NarrativeBlock[], evidence: Map<string,
   const items = blocks.map((block): OtherBlock | Revisit | { kind: "citation"; citation: Citation } => {
     if (block.kind !== "source") return { kind: "block", block };
     const e = evidence.get(block.evidenceId);
-    if (!e?.available || e.kind !== "code") return { kind: "block", block, e };
+    if (!e?.available) return { kind: "block", block, e };
     const citation = { block, e };
-    const key = JSON.stringify([e.path, e.side, e.blob, e.startLine, e.endLine]);
+    const key = JSON.stringify([e.kind, e.path, e.side, e.blob, e.startLine, e.endLine]);
     const target = firstCitations.get(key);
     if (target) return { kind: "revisit", citation, target };
     firstCitations.set(key, block.id);
@@ -31,8 +31,9 @@ export function briefingPassages(blocks: NarrativeBlock[], evidence: Map<string,
     const next = items[i + 1], following = items[i + 2];
     // Also accept older, before-first briefings. In an ambiguous run, give the
     // new-then-old order used by the authoring prompt priority.
-    const nextHasCounterpart = following?.kind === "citation" && following.citation.e.side === "old";
-    if (next?.kind === "citation" && citation.e.side !== next.citation.e.side && (citation.e.side === "new" || !nextHasCounterpart)) {
+    const nextHasCounterpart = following?.kind === "citation" && following.citation.e.kind === citation.e.kind && following.citation.e.side === "old";
+    if (next?.kind === "citation" && next.citation.e.kind === citation.e.kind &&
+        citation.e.side !== next.citation.e.side && (citation.e.side === "new" || !nextHasCounterpart)) {
       const [before, after] = citation.e.side === "old" ? [citation, next.citation] : [next.citation, citation];
       passages.push({ kind: "comparison", before, after });
       i++;
@@ -40,7 +41,7 @@ export function briefingPassages(blocks: NarrativeBlock[], evidence: Map<string,
     }
     const previous = passages.at(-1);
     const source = previous?.kind === "excerpt" ? previous.citations[0].e : undefined;
-    if (previous?.kind === "excerpt" && source?.path === citation.e.path && source.side === citation.e.side && source.blob === citation.e.blob) {
+    if (previous?.kind === "excerpt" && source?.kind === citation.e.kind && source.path === citation.e.path && source.side === citation.e.side && source.blob === citation.e.blob) {
       previous.citations.push(citation);
     } else passages.push({ kind: "excerpt", citations: [citation] });
   }

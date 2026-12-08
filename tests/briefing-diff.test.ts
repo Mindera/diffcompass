@@ -13,6 +13,11 @@ import type { GitComparison, TourOutline } from "../src/types.ts";
 
 let root: string, comparison: GitComparison;
 const outline: TourOutline = { title: "Change the calculation", summary: "Keep the surrounding behavior.", phases: [], flows: [], callFlows: [], findings: [] };
+const question = "**Question**: Which option should we use?";
+const sourcesLine = "Sources: <reference> — what it shows";
+const options = ["- **A**: Accept", "- **B**: Revise"];
+const oldTemplate = [question, ...options].join("\n");
+const newTemplate = [question, sourcesLine, ...options].join("\n");
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "briefing-diffs-"));
   const git = (...args: string[]) => runProcess(["git", ...args], root);
@@ -24,6 +29,8 @@ beforeAll(async () => {
   await writeFile(join(root, "large.ts"), Array.from({ length: 200 }, (_, i) => `oldCall(${i});`).join("\n") + "\n");
   await writeFile(join(root, "signs.ts"), "--count;\n");
   await writeFile(join(root, "newline.ts"), "const eof = true;");
+  const templateIntro = "# Questions\n" + "\n".repeat(36);
+  await writeFile(join(root, "SKILL.md"), templateIntro + oldTemplate + "\n");
   await git("add", "."); await git("commit", "-m", "base");
   await writeFile(join(root, "calc.ts"), ["// calculation", "const subtotal = 20;", "const value = subtotal * 0.9;", ...Array.from({ length: 40 }, (_, i) => `// context ${i}`)].join("\n") + "\n");
   await rename(join(root, "name.ts"), join(root, "renamed.ts")); await rm(join(root, "deleted.ts"));
@@ -31,6 +38,7 @@ beforeAll(async () => {
   await writeFile(join(root, "large.ts"), Array.from({ length: 200 }, (_, i) => `newCall(${i});`).join("\n") + "\n");
   await writeFile(join(root, "signs.ts"), "++count;\n");
   await writeFile(join(root, "newline.ts"), "const eof = true;\n");
+  await writeFile(join(root, "SKILL.md"), templateIntro + newTemplate + "\n");
   await git("add", "."); comparison = await loadComparison(root, "HEAD", 0);
 });
 afterAll(async () => { await rm(root, { recursive: true, force: true }); });
@@ -97,6 +105,37 @@ test("only neighboring, verified citations share a diff, in either authored orde
   expect(story).not.toContain("subtotal * 0.9");
   doc.sections = [{ id: "one", title: "One", blocks: [a] }, { id: "two", title: "Two", blocks: [b] }];
   expect(briefingMarkdown(doc).split("### Briefing evidence")[0]).not.toContain("```diff");
+});
+
+test("a saved Markdown before/after pair shows the inserted line in one excerpt diff", async () => {
+  const file = { path: "SKILL.md", startLine: 38 };
+  const evidence = [
+    { ...file, id: "after", side: "new", endLine: 41, quote: newTemplate },
+    { ...file, id: "before", side: "old", endLine: 40, quote: oldTemplate },
+  ];
+  const doc = await buildBriefing(comparison, outline, "", {
+    title: "Cite each source", evidence, sections: [{ id: "template", title: "Question template",
+      blocks: evidence.map(e => ({ id: `cite-${e.id}`, kind: "source", evidenceId: e.id })) }],
+  });
+  expect(doc.evidence.map(e => [e.kind, e.available, e.diff])).toEqual([
+    ["document", true, undefined], ["document", true, undefined],
+  ]);
+  const citations = new Map(doc.evidence.map(e => [e.id, e]));
+  const blocks = doc.sections[0]!.blocks;
+  for (const order of [blocks, [...blocks].reverse()]) {
+    expect(briefingPassages(order, citations, new Map())).toMatchObject([
+      { kind: "comparison", before: { e: { id: "before" } }, after: { e: { id: "after" } } },
+    ]);
+  }
+  const code = (await documentFor("calc.ts", "old", 2)).evidence[0]!;
+  citations.set(code.id, code);
+  const implementation = { id: "implementation", kind: "source" as const, evidenceId: code.id };
+  expect(briefingPassages([blocks[0]!, implementation], citations, new Map()).map(p => p.kind)).toEqual(["excerpt", "excerpt"]);
+  expect(briefingPassages([blocks[1]!, blocks[0]!, implementation], citations, new Map()).map(p => p.kind)).toEqual(["comparison", "excerpt"]);
+  const story = briefingMarkdown(doc).split("### Briefing evidence")[0]!;
+  expect(story).toContain("SKILL.md:38–40 (Before this change)");
+  expect(story).toContain("SKILL.md:38–41 (After this change)");
+  expect(story).toContain(["```diff", ` ${question}`, `+${sourcesLine}`, ...options.map(line => ` ${line}`), "```"].join("\n"));
 });
 
 test("added/deleted files, CRLF, repeated signs and missing final newlines retain honest diff semantics", async () => {
