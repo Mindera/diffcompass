@@ -34,7 +34,7 @@ export function briefingMarkdown(document?: BriefingDocument): string {
       const b = passage.block;
       if (b.kind === "prose") lines.push(b.basis ? `*${b.basis === "stated" ? "Stated intent" : b.basis === "inferred" ? "Inference" : "Observed behavior"}*` : "", escape(b.text), "");
       if (b.kind === "example") lines.push("*Illustrative example*", fence(b.text, b.language), "");
-      if (passage.e) lines.push(citation(passage.e), "", passage.e.available ? fence(passage.e.quote) : escape(passage.e.reason ?? "Source unavailable"), "");
+      if (passage.e) lines.push(citation(passage.e), "", escape(passage.e.reason ?? "Source unavailable"), "");
       if (b.kind === "diagram") {
         const d = document.diagrams.find(d => d.id === b.diagramId); if (!d) continue;
         lines.push(`**${escape(d.title)}** (${d.family})`, "", d.mermaid ? fence(d.mermaid, "mermaid") : "", "");

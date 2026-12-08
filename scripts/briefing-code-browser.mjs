@@ -11,6 +11,10 @@ let release;
 const reader = page.locator('#briefing-view');
 const source = reader.locator('[data-evidence-id="subtotal-body"]');
 const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const diffQuotes = frame => frame.locator('body').evaluate(() => {
+  const { original, modified } = monaco.editor.getDiffEditors()[0].getModel();
+  return [original.getValue(), modified.getValue()];
+});
 // The tabs appear before session hydration has restored saved preferences.
 const waitForSession = () => page.locator('#diff-renderer:enabled').waitFor({ state: 'attached' });
 async function renderer(value) {
@@ -38,6 +42,18 @@ try {
     { id: 'repeat-exact', kind: 'source', evidenceId: excerpts[1].id },
     { id: 'standalone-before', kind: 'source', evidenceId: prior[1].id },
   ] });
+  // Saved Markdown citations have verified quotes and blobs, without precomputed diff rows.
+  const path = 'docs/preview-layout.md';
+  const query = new URLSearchParams({ path, comparisonId: doc.comparisonId });
+  const captured = await (await page.request.get(new URL(`/api/diff/sources?${query}`, url).href, { headers })).json();
+  assert.equal(captured.available, true);
+  const docSources = ['new', 'old'].map(side => {
+    const endLine = side === 'new' ? 7 : 5;
+    return { id: `doc-${side}`, kind: 'document', path, side, startLine: 3, endLine,
+      available: true, blob: captured.blobs[side], quote: captured[side].split('\n').slice(2, endLine).join('\n') };
+  });
+  doc.evidence.push(...docSources);
+  doc.sections.push({ id: 'doc-change', title: 'Team choices', blocks: docSources.map(e => ({ id: `cite-${e.id}`, kind: 'source', evidenceId: e.id })) });
   // Exercise wrapping on a cited line, independently of the larger saved diff.
   evidence.quote += ' // ' + 'long captured context '.repeat(20);
   await page.route('**/api/session', async route => {
@@ -52,6 +68,11 @@ try {
   await page.locator('#briefing-tab').click();
   await source.locator('code span[style]').first().waitFor();
   const group = reader.locator('#briefing-section-cited-ranges');
+  const documentary = reader.locator('#briefing-section-doc-change .briefing-excerpt');
+  assert.equal(await documentary.count(), 1);
+  assert.deepEqual(await documentary.locator('.briefing-range-link').allTextContents(), ['L3–5', 'L3–7']);
+  assert.deepEqual(await documentary.locator('[data-diff-kind="addition"] .briefing-line-content').allTextContents(), ['The team agrees the change before writing code.', '']);
+  assert.equal(await documentary.locator('[data-diff-kind="deletion"]').count(), 0);
   const groupedExcerpt = group.locator(`[data-evidence-id="${excerpts[0].id}"]`);
   const comparison = group.locator('.briefing-excerpt:has(.briefing-comparison-sources)');
   assert.equal(await group.locator('.briefing-excerpt').count(), 3);
@@ -80,6 +101,9 @@ try {
     const column = comparison.locator(`[data-diff-side="${side}"]`);
     await column.waitFor({ state: 'attached' });
     assert.deepEqual(await column.locator('.briefing-line-content').allTextContents(), [e.quote]);
+  }
+  for (const e of docSources) {
+    assert.deepEqual(await documentary.locator(`[data-diff-side="${e.side}"] .briefing-line-content`).allTextContents(), e.quote.split('\n'));
   }
   assert.deepEqual(await source.locator('.briefing-line-content').allTextContents(), evidence.quote.split('\n'));
   assert.equal(await source.locator('[data-diff-side]').count(), 0);
@@ -132,11 +156,7 @@ try {
   await comparison.scrollIntoViewIfNeeded();
   const comparisonFrame = comparison.frameLocator('iframe:not([hidden])');
   await comparisonFrame.locator('.monaco-diff-editor').waitFor();
-  const quotes = await comparisonFrame.locator('body').evaluate(() => {
-    const { original, modified } = monaco.editor.getDiffEditors()[0].getModel();
-    return [original.getValue(), modified.getValue()];
-  });
-  assert.deepEqual(quotes, [prior[0].quote, excerpts[2].quote]);
+  assert.deepEqual(await diffQuotes(comparisonFrame), [prior[0].quote, excerpts[2].quote]);
   await reader.locator('[data-briefing-layout="split"]').click();
   await comparisonFrame.locator('.monaco-diff-editor.side-by-side').waitFor();
   assert.ok(await comparisonFrame.locator('body').evaluate(() => monaco.editor.getEditors()
@@ -189,6 +209,11 @@ try {
   await diagramFrame.waitForFunction(() => !Archify.presentation.active());
   assert.equal(await page.locator('[data-map-present-resizer]').count(), 0);
   console.log('PASS Monaco: Present resizing retains code models and restores the chosen width after viewport clamping');
+
+  await documentary.scrollIntoViewIfNeeded();
+  const documentFrame = documentary.frameLocator('iframe:not([hidden])');
+  await documentFrame.locator('.monaco-diff-editor.side-by-side').waitFor();
+  assert.deepEqual(await diffQuotes(documentFrame), [docSources[1].quote, docSources[0].quote]);
 
   await renderer('current');
   await source.scrollIntoViewIfNeeded();

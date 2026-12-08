@@ -12,7 +12,9 @@ behavioral claims, and limits each claim to what the captured code shows. Sectio
 headings are short labels. Each section opens with its main point.
 
 Code appears as focused before-and-after diffs alongside the prose it supports, starting
-in the opening section for code changes. Diagrams explain a particular relationship or
+in the opening section for code changes. When a passage cites both versions of a
+Markdown excerpt, the reader shows one diff. Select either line range to open that
+revision of the full file. Diagrams explain a particular relationship or
 step in the story. Additions, deletions, and both line numbers come from the captured
 Git comparison. The same diffs appear in diagram evidence and exports; unchanged context
 is labelled explicitly. The left outline follows the section in view as you scroll. Drag
