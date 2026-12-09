@@ -13,9 +13,14 @@ headings are short labels. Each section opens with its main point.
 
 Code appears as focused before-and-after diffs alongside the prose it supports, starting
 in the opening section for code changes. When a passage cites both versions of a
-Markdown excerpt, the reader shows one diff. Select either line range to open that
-revision of the full file. Diagrams explain a particular relationship or
-step in the story. Additions, deletions, and both line numbers come from the captured
+Markdown excerpt, the reader shows one diff. Select a line range to open the saved
+file in Evidence at the highlighted lines. Opening both ranges splits the pane
+evenly, with Before above After. Each revision scrolls independently. On a
+phone, **Show Before** or **Show After** adds the other revision in the evidence
+sheet. **Open full file** opens the revision in a larger dialog.
+
+Diagrams explain a particular relationship or step in the story.
+Additions, deletions, and both line numbers come from the captured
 Git comparison. The same diffs appear in diagram evidence and exports; unchanged context
 is labelled explicitly. The left outline follows the section in view as you scroll. Drag
 either side pane's inner edge to resize it. The code workspace is labelled **Changes**;

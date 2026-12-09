@@ -771,7 +771,10 @@ export async function prepareTestFixture(options: { root?: string; reset?: boole
   const persisted = persistedFixture(canonicalRepository, crypto.randomUUID(), baseOid, headOid, comparison);
   if (persisted.outline) {
     const outline = persisted.outline;
-    const excerpt = (path: keyof typeof workingFiles, startLine: number, endLine: number) => ({ path, side: "new" as const, startLine, endLine, quote: String(workingFiles[path]).split("\n").slice(startLine - 1, endLine).join("\n") });
+    const excerpt = (path: keyof typeof workingFiles, startLine: number, endLine: number, side: "old" | "new" = "new") => {
+      const files: Record<string, string | Buffer> = side === "old" ? baseFiles : workingFiles;
+      return { path, side, startLine, endLine, quote: files[path]!.toString().split("\n").slice(startLine - 1, endLine).join("\n") };
+    };
     const calculation = excerpt("src/cart.ts", 14, 18), presentation = excerpt("src/receipt.ts", 3, 6);
     for (const diagram of [outline.architecture, outline.behaviorArchitecture]) if (diagram) diagram.elementSources = [
       { elementId: "cart", anchors: [calculation] }, { elementId: "receipt", anchors: [presentation] },
@@ -798,6 +801,7 @@ export async function prepareTestFixture(options: { root?: string; reset?: boole
         { id: "calculation", title: "Apply the discount once", blocks: [
           { id: "requested-format", kind: "prose", basis: "stated", text: "The linked issue asks for a fractional discount and a final receipt amount with two decimal places." },
           { id: "calculation-text", kind: "prose", basis: "observed", text: "The public total function still returns a number. Without a discount, it returns the subtotal unchanged; with one, it subtracts a fraction of that amount. A percentage of 0.1 therefore means ten percent, not 0.1 percent." },
+          { id: "total-before", kind: "source", evidenceId: "total-prior-body" },
           { id: "total-source", kind: "source", evidenceId: "total-body" },
           { id: "calculation-result", kind: "prose", basis: "observed", text: "For two items priced at 10, subtotal produces 20 and a ten-percent discount reduces total to 18. No string formatting happens in this layer." },
         ] },
@@ -813,7 +817,7 @@ export async function prepareTestFixture(options: { root?: string; reset?: boole
           { id: "limits-text", kind: "prose", basis: "observed", text: "This path assumes a valid fractional discount: total does not reject negative percentages or values above 1. The two-decimal rounding happens only when receipt builds its string; the numeric total remains unrounded. Receipt also returns a fixed “Total:” label, without currency or locale formatting." },
         ] },
       ],
-      evidence: [{ id: "subtotal-body", ...excerpt("src/cart.ts", 10, 12) }, { id: "total-body", ...calculation }, { id: "receipt-body", ...presentation }],
+      evidence: [{ id: "subtotal-body", ...excerpt("src/cart.ts", 10, 12) }, { id: "total-prior-body", ...excerpt("src/cart.ts", 6, 8, "old") }, { id: "total-body", ...calculation }, { id: "receipt-body", ...presentation }],
     });
   }
   // A resumed fixture normally skips the agent generation path that refreshes

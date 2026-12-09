@@ -3,11 +3,14 @@ let briefingReaderId = 0;
 function createBriefingReader(options) {
   const { view, outline, pane, chips } = options;
   const readerId = ++briefingReaderId;
+  if (!pane.id) pane.id = `briefing-evidence-${readerId}`;
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const syntaxCache = new Map();
-  const codeRenderer = options.createCodeRenderer?.();
+  const codeRenderer = options.createCodeRenderer?.(() => {
+    if (active && inspection?.revisions) renderRevisionPane();
+  });
   let narrativeEvidence = [];
-  const comparisonHeadings = new Map();
+  const comparisons = new Map();
   let document = null, session = null, rendered = null, active = false, inspection = null, selected = null, attachments = [], generation = 0, anchor = null;
   const scroll = view.parentElement;
   const blocks = () => document?.sections.flatMap(s => s.blocks) ?? [];
@@ -22,11 +25,13 @@ function createBriefingReader(options) {
     if (!preferred) { try { preferred = JSON.parse(localStorage.getItem(codeViewKey()) ?? "null"); } catch { /* Use the current view. */ } }
     const next = { layout: ["split", "unified"].includes(preferred?.layout) ? preferred.layout : codeView.layout, wrap: ["scroll", "wrap"].includes(preferred?.wrap) ? preferred.wrap : codeView.wrap };
     const layoutChanged = next.layout !== codeView.layout;
+    const keepCitations = next.wrap !== codeView.wrap ? Array.from(pane.querySelectorAll(".briefing-revision"), preserveFileCitation) : [];
     codeView = next;
     if (layoutChanged) for (const header of view.querySelectorAll("[data-briefing-comparison]")) {
-      const renderHeading = comparisonHeadings.get(header.dataset.briefingComparison);
-      if (renderHeading) header.innerHTML = renderHeading();
+      const comparison = comparisons.get(header.dataset.briefingComparison);
+      if (comparison) header.innerHTML = comparisonHeading(comparison.passage, comparison.source);
     }
+    if (layoutChanged) syncRevisionLinks();
     for (const root of [view, pane]) {
       root.classList.toggle("briefing-split", codeView.layout === "split");
       root.classList.toggle("briefing-wrap", codeView.wrap === "wrap");
@@ -36,6 +41,7 @@ function createBriefingReader(options) {
     for (const button of view.querySelectorAll("[data-briefing-layout]")) button.setAttribute("aria-pressed", String(button.dataset.briefingLayout === codeView.layout));
     for (const button of view.querySelectorAll("[data-briefing-wrap]")) button.setAttribute("aria-pressed", String(button.dataset.briefingWrap === codeView.wrap));
     codeRenderer?.setView(codeView);
+    for (const keep of keepCitations) keep?.();
   }
   let wide = false;
   function restoreWidthPreference() {
@@ -60,6 +66,7 @@ function createBriefingReader(options) {
     button.setAttribute("aria-expanded", String(!collapsed));
     button.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} evidence pane`);
     button.title = button.getAttribute("aria-label");
+    syncRevisionLinks();
   }
   function openTools() {
     if (presentation()?.paneCollapsed(pane) !== undefined) presentation().setPaneCollapsed(pane, false);
@@ -79,7 +86,8 @@ function createBriefingReader(options) {
     clearTimeout(saveTimer);
     if (!document) return;
     // Persist only navigation identities, never source, quotations, or drafts.
-    const target = inspection?.evidenceId ? { evidenceId: inspection.evidenceId }
+    const target = inspection?.revisions ? { excerptId: inspection.excerptId, revisions: inspection.revisions }
+      : inspection?.evidenceId ? { evidenceId: inspection.evidenceId }
       : inspection?.blockId ? { blockId: inspection.blockId, elementId: inspection.elementId } : null;
     const states = savedReadingStates().filter(value => value.id !== document.id);
     states.push({ id: document.id, fingerprint: document.fingerprint, anchor, inspection: target });
@@ -97,7 +105,14 @@ function createBriefingReader(options) {
       anchor = { id: saved.anchor.id, offset: saved.anchor.offset };
     }
     const target = saved.inspection;
-    if (target?.evidenceId && document.evidence.some(e => e.id === target.evidenceId)) inspection = { evidenceId: target.evidenceId };
+    if (target?.revisions && options.loadFullSource && blockFor(target.excerptId)?.kind === "source") {
+      const revisions = {};
+      for (const side of ["old", "new"]) {
+        const id = target.revisions[side];
+        if (document.evidence.some(e => e.id === id && e.side === side && e.available)) revisions[side] = id;
+      }
+      if (Object.keys(revisions).length) inspection = { excerptId: target.excerptId, revisions };
+    } else if (target?.evidenceId && document.evidence.some(e => e.id === target.evidenceId)) inspection = { evidenceId: target.evidenceId };
     else if (target?.blockId && blockFor(target.blockId)) {
       const elementId = diagramFor(blockFor(target.blockId))?.elements.find(e => e.id === target.elementId)?.id;
       inspection = { blockId: target.blockId, ...(elementId ? { elementId } : {}) };
@@ -165,24 +180,29 @@ function createBriefingReader(options) {
   window.addEventListener("pagehide", saveReadingState);
   let width = scroll.clientWidth;
   new ResizeObserver(() => { if (scroll.clientWidth !== width) { width = scroll.clientWidth; restoreAnchor(); } }).observe(scroll);
+  new ResizeObserver(loadVisibleRevisions).observe(pane);
   function render(value) {
     const nextDocument = value?.outline?.briefing ?? null;
     const preparation = value?.outline?.preparation;
     const hasTour = Boolean(options.onTour && (!preparation || preparation.steps === "ready") && value?.outline?.phases?.some(phase => phase.steps.length));
     const failed = preparation && [preparation.briefing, preparation.steps, preparation.findings].includes("failed");
     const progress = preparation && (failed || preparation.steps === "pending" || preparation.findings === "pending") ? `<aside role="status" class="briefing-preparation">${preparation.steps === "pending" ? `<p>Preparing tour steps in the background.${nextDocument ? ' The briefing is ready to read.' : ''}</p>` : ''}${preparation.findings === "pending" ? '<p>Findings audit pending.</p>' : ''}${["briefing", "steps", "findings"].filter(part => preparation[part] === "failed").map(part => `<p>${esc(part)} preparation failed: ${esc(preparation[`${part}Error`] ?? "Retry to continue.")}</p>`).join("")}${failed && options.onRetry ? '<button type="button" class="button secondary" data-briefing-retry>Retry preparation</button>' : ''}</aside>` : "";
-    const identity = `${nextDocument ? `${nextDocument.id}:${Boolean(nextDocument.outdated)}` : value?.outline ? "legacy" : "empty"}:${hasTour}:${JSON.stringify(preparation)}`;
+    const identity = `${nextDocument ? `${nextDocument.id}:${nextDocument.fingerprint}:${Boolean(nextDocument.outdated)}` : value?.outline ? "legacy" : "empty"}:${hasTour}:${JSON.stringify(preparation)}`;
     if (identity === rendered) { session = value; document = nextDocument; renderChips(); return; }
     rememberAnchor(); saveReadingState();
     const sameDocument = document?.id === nextDocument?.id && document?.fingerprint === nextDocument?.fingerprint;
     session = value; document = nextDocument;
-    if (!sameDocument) restoreReadingState();
+    if (!sameDocument) {
+      codeRenderer?.clear(pane);
+      pane.replaceChildren();
+      restoreReadingState();
+    }
     // The comparison lab can retain its other treatments; authored reviews and
     // offline exports use the chosen outcome-first presentation by default.
     view.classList.toggle("briefing-outcome", document?.mode === "authored" && options.outcomeFirst !== false);
     rendered = identity; const ticket = ++generation;
     codeRenderer?.clear(view);
-    comparisonHeadings.clear();
+    comparisons.clear();
     awaitingDiagrams = Boolean(document);
     const repository = value?.pullRequest?.repository ?? value?.comparison.repositoryName ?? "";
     const branch = value?.pullRequest?.headRefName ?? value?.comparison.branch ?? "detached";
@@ -208,6 +228,11 @@ function createBriefingReader(options) {
   }
   const lineRange = (start, end) => start === end ? `L${start}` : `L${start}–${end}`;
   const sourceVersion = e => e.side === "old" ? "Before this change" : "After this change";
+  function revisionLink(e, label, attrs = "") {
+    if (!options.loadFullSource) return `<span${attrs}>${label}</span>`;
+    const side = e.side === "old" ? "Before" : "After";
+    return `<button type="button" class="briefing-range-link" data-briefing-revision="${esc(e.id)}" aria-controls="${esc(pane.id)}" aria-expanded="false" title="Show ${side} in Evidence"${attrs}>${label}</button>`;
+  }
   function focusedExcerpt(ranges) {
     const diffRows = citedBriefingDiff(ranges);
     if (diffRows) return { ...ranges[0], diff: { ...ranges[0].diff, rows: diffRows } };
@@ -233,16 +258,16 @@ function createBriefingReader(options) {
     const path = fullPath || e.kind === "document" ? e.path : e.path.split("/").at(-1);
     const file = fileLabel(e, path);
     const version = sourceVersion(e);
+    const versionLabel = paired ? `<strong>${version}</strong>` : version;
     const ranges = group.map(({ block, e: range }, i) => {
       const label = lineRange(range.startLine, range.endLine);
       const target = i ? ` data-briefing-block="${esc(block.id)}"` : "";
-      return options.loadFullSource ? `<button type="button" class="briefing-range-link"${target} data-briefing-file="${esc(range.id)}" title="Open full file at ${label}">${label}</button>` : `<span${target}>${label}</span>`;
+      return revisionLink(range, i ? label : `${versionLabel} · ${label}`, target);
     }).join(", ");
     const open = options.loadFullSource ? action("Open full file", `data-briefing-file="${esc(e.id)}"${paired ? ` aria-label="Open full file · ${esc(path)} · ${version}"` : ""}`) : "";
-    const label = paired ? `<strong>${version}</strong> · ${file}` : `${file} · ${version}`;
     const provenance = e.kind === "document" ? "Documentary evidence · " : "";
     const ask = excerptQuestions(group, paired ? `Ask about ${path} · ${version}` : undefined);
-    return `<header class="briefing-excerpt-heading"><span class="briefing-source-label">${provenance}${label} · ${ranges}</span>${open}${ask}</header>`;
+    return `<header class="briefing-excerpt-heading"><span class="briefing-source-label">${provenance}${file} · ${ranges}</span>${open}${ask}</header>`;
   }
   function comparisonHeading(passage, source) {
     const before = passage.before.e, after = passage.after.e;
@@ -250,7 +275,7 @@ function createBriefingReader(options) {
       const path = after.kind === "document" ? after.path : after.path.split("/").at(-1);
       const range = e => {
         const label = `${e.side === "old" ? "Before" : "After"} ${lineRange(e.startLine, e.endLine)}`;
-        return options.loadFullSource ? `<button type="button" class="briefing-range-link" data-briefing-file="${esc(e.id)}" title="Open full file · ${sourceVersion(e)}">${label}</button>` : `<span>${label}</span>`;
+        return revisionLink(e, label);
       };
       const ask = options.onAsk ? action("Ask", `data-briefing-ask="${esc(passage.before.block.id)}" data-briefing-ask-with="${esc(passage.after.block.id)}" aria-label="Ask about this change"`) : "";
       const provenance = after.kind === "document" ? "Documentary evidence · " : "";
@@ -272,9 +297,8 @@ function createBriefingReader(options) {
         const before = passage.before.e, after = passage.after.e;
         source = { ...after, excerptRanges: [before, after], diff: { available: true, oldPath: before.path, newPath: after.path, rows: compareBriefingExcerpts(before, after) } };
         block = passage.after.block;
-        const renderHeading = () => comparisonHeading(passage, source);
-        comparisonHeadings.set(block.id, renderHeading);
-        heading = `<div class="briefing-comparison-sources" data-briefing-comparison="${esc(block.id)}" data-briefing-block="${esc(passage.before.block.id)}">${renderHeading()}</div>`;
+        comparisons.set(block.id, { passage, source });
+        heading = `<div class="briefing-comparison-sources" data-briefing-comparison="${esc(block.id)}" data-briefing-block="${esc(passage.before.block.id)}">${comparisonHeading(passage, source)}</div>`;
       } else {
         source = focusedExcerpt(passage.citations.map(item => item.e));
         block = passage.citations[0].block;
@@ -409,23 +433,23 @@ function createBriefingReader(options) {
     if (lines.at(-1) === "" && evidence.endLine < lines.length) lines.pop();
     function chunk(first, last, cited = false) {
       if (first > last) return "";
-      const content = lines.slice(first - 1, last);
-      const code = content.map((line, i) => tokens?.[first - 1 + i]?.map(token => options.tokenHtml(token)).join("") ?? esc(line));
-      return `<span class="briefing-file-chunk${cited ? " briefing-cited-lines" : ""}"><span aria-hidden="true" class="briefing-file-gutter">${content.map((_, i) => first + i).join("\n")}</span><span>${code.join("\n")}</span></span>`;
+      const rows = lines.slice(first - 1, last).map((line, i) => {
+        const code = tokens?.[first - 1 + i]?.map(token => options.tokenHtml(token)).join("") ?? esc(line);
+        return `<span class="briefing-file-line"><span aria-hidden="true" class="briefing-file-gutter">${first + i}</span><span class="briefing-line-content">${code}</span></span>`;
+      });
+      return `<span class="briefing-file-chunk${cited ? " briefing-cited-lines" : ""}">${rows.join("")}</span>`;
     }
     body.innerHTML = `<pre><code>${chunk(1, evidence.startLine - 1)}${chunk(evidence.startLine, evidence.endLine, true)}${chunk(evidence.endLine + 1, lines.length)}</code></pre>`;
     const cited = body.querySelector(".briefing-cited-lines");
     body.scrollTop += cited.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 3;
   }
-  async function openFullFile(e, opener) {
-    const documentId = document.id;
+  const fileBody = '<div class="briefing-file-body" tabindex="0" role="region" aria-label="Full file"><p role="status">Loading file…</p></div>';
+  function openFullFile(e, opener) {
     const dialog = window.document.createElement("dialog");
     dialog.className = "briefing-full-file";
+    dialog.classList.toggle("briefing-wrap", codeView.wrap === "wrap");
     dialog.setAttribute("aria-labelledby", `briefing-file-title-${readerId}`);
-    dialog.innerHTML = `<header><div><h2 id="briefing-file-title-${readerId}">${esc(e.path.split("/").at(-1))}</h2><span class="briefing-source-label">${esc(e.path)} · ${sourceVersion(e)} · ${lineRange(e.startLine, e.endLine)}</span></div><button type="button" class="button secondary" autofocus>Back to briefing</button></header><div class="briefing-file-body" tabindex="0" role="region" aria-label="Full file"><p role="status">Loading file…</p></div>`;
-    const body = dialog.querySelector(".briefing-file-body");
-    const status = body.querySelector("[role=status]");
-    let dispose;
+    dialog.innerHTML = `<header><div><h2 id="briefing-file-title-${readerId}">${esc(e.path.split("/").at(-1))}</h2><span class="briefing-source-label">${esc(e.path)} · ${sourceVersion(e)} · ${lineRange(e.startLine, e.endLine)}</span></div><button type="button" class="button secondary" autofocus>Back to briefing</button></header>${fileBody}`;
     dialog.querySelector("button").onclick = () => dialog.close();
     dialog.setAttribute("closedby", "any");
     if (!("closedBy" in dialog)) {
@@ -443,45 +467,161 @@ function createBriefingReader(options) {
       });
     }
     dialog.addEventListener("close", () => {
-      dispose?.();
+      codeRenderer?.clear(dialog);
       dialog.remove();
       if (opener.isConnected) opener.focus({ preventScroll: true });
     }, { once: true });
     window.document.body.append(dialog);
     dialog.showModal();
+    void loadFile(dialog.querySelector(".briefing-file-body"), e, () => dialog.close());
+  }
+  async function loadFile(body, e, close) {
+    const documentId = document.id;
+    const status = body.querySelector("[role=status]");
     try {
       const monaco = codeRenderer?.wantsMonaco();
       const file = await options.loadFullSource(documentId, e.id, !monaco);
-      if (!dialog.open) return;
+      if (!body.isConnected) return;
       if (!monaco) { renderHighlightedFile(body, e, file); return; }
       body.classList.add("briefing-file-monaco");
-      dispose = codeRenderer.openFile(body, e, file.text, {
+      codeRenderer.openFile(body, e, file.text, {
         ready() { status.remove(); },
-        close() { dialog.close(); },
+        close,
         async failed() {
-          if (!dialog.open) return;
+          if (!body.isConnected) return;
           status.className = "briefing-code-notice";
           status.textContent = "Monaco is unavailable. Showing the saved file.";
           body.before(status);
           const highlighted = await options.loadFullSource(documentId, e.id, true).catch(() => file);
-          if (!dialog.open) return;
+          if (!body.isConnected) return;
           body.classList.remove("briefing-file-monaco");
           renderHighlightedFile(body, e, highlighted);
         },
       });
     } catch (error) {
-      if (dialog.open) status.textContent = error.message;
+      if (body.isConnected) status.textContent = error.message;
     }
   }
   function evidenceHtml(e, reason) {
     if (!e) return `<p class="muted">${esc(reason ?? "No verified source binding is available for this element.")}</p>`;
     return `<div class="briefing-source" data-evidence-id="${esc(e.id)}"><div class="briefing-source-label">${sourceLabel(e)}</div>${sourceCodeHtml(e)}${e.available ? action("Open in Changes", `data-briefing-source="${esc(e.id)}"`) : ""}</div>`;
   }
-  function inspectorHeader(eyebrow, title) {
+  function inspectorHeader(eyebrow, title, actions = "") {
     const collapsed = toolsCollapsed();
     pane.classList.toggle("briefing-pane-collapsed", collapsed);
     const label = `${collapsed ? "Expand" : "Collapse"} evidence pane`;
-    return `<header><div><span class="eyebrow">${esc(eyebrow)}</span><h2>${esc(title)}</h2></div>${options.closeTools ? `<button type="button" class="briefing-pane-toggle" data-briefing-toggle-tools aria-expanded="${!collapsed}" aria-label="${label}" title="${label}">${collapsed ? "‹" : "›"}</button>` : ""}</header>`;
+    return `<header><div><span class="eyebrow">${esc(eyebrow)}</span><h2>${esc(title)}</h2></div>${actions}${options.closeTools ? `<button type="button" class="briefing-pane-toggle" data-briefing-toggle-tools aria-expanded="${!collapsed}" aria-label="${label}" title="${label}">${collapsed ? "‹" : "›"}</button>` : ""}</header>`;
+  }
+  function syncRevisionLinks() {
+    const revisions = inspection?.revisions;
+    const visible = revisions && !toolsCollapsed() && pane.getClientRects().length;
+    const selector = revisions ? "[data-briefing-revision]" : '[data-briefing-revision][aria-expanded="true"]';
+    for (const link of view.querySelectorAll(selector)) {
+      const current = visible && inspection.excerptId === link.closest(".briefing-excerpt").dataset.briefingBlock;
+      link.setAttribute("aria-expanded", String(Boolean(current && Object.values(revisions).includes(link.dataset.briefingRevision))));
+    }
+  }
+  function loadVisibleRevisions() {
+    if (!active || !inspection?.revisions) return;
+    for (const card of pane.querySelectorAll(".briefing-revision[data-pending]")) {
+      const side = card.dataset.revisionSide;
+      const body = card.querySelector(".briefing-file-body");
+      if (!body.clientHeight || inspection.revisions[side] !== card.dataset.revisionId) continue;
+      delete card.dataset.pending;
+      const e = document.evidence.find(item => item.id === card.dataset.revisionId);
+      void loadFile(body, e, () => closeRevision(side));
+    }
+  }
+  function preserveFileCitation(card) {
+    const body = card.querySelector(".briefing-file-body");
+    const cited = body.querySelector(".briefing-cited-lines");
+    if (!cited) return codeRenderer?.preserveFileCitation(body);
+    const offset = () => cited.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    if (offset() < 0 || offset() >= body.clientHeight) return;
+    return () => {
+      const top = offset(), height = cited.offsetHeight;
+      if (top < 0 || top + height > body.clientHeight) {
+        body.scrollTop += top - Math.max(0, (body.clientHeight - height) / 2);
+      }
+    };
+  }
+  function renderRevisionPane() {
+    const { excerptId, revisions } = inspection;
+    const pair = comparisons.get(excerptId)?.passage;
+    const other = pair && [pair.before.e, pair.after.e].find(e => !revisions[e.side]);
+    const showOther = other ? action(other.side === "old" ? "Show Before" : "Show After", `data-briefing-revision="${esc(other.id)}"`) : "";
+    const header = inspectorHeader("Evidence", "File revisions", showOther);
+    let stack = pane.querySelector(".briefing-revisions");
+    if (!stack) {
+      codeRenderer?.clear(pane);
+      pane.innerHTML = header + '<div class="briefing-revisions"></div>';
+      stack = pane.querySelector(".briefing-revisions");
+    } else {
+      pane.firstElementChild.outerHTML = header;
+    }
+    // A short file can fit in the full pane with its citation near the bottom.
+    // Keep that citation visible when the pane halves, unless the reader scrolled away.
+    const keepCitation = stack.children.length === 1 && revisions.old && revisions.new
+      ? preserveFileCitation(stack.firstElementChild) : null;
+    const renderer = codeRenderer?.wantsMonaco() ? "monaco" : "current";
+    for (const side of ["old", "new"]) {
+      const id = revisions[side];
+      const current = stack.querySelector(`[data-revision-side="${side}"]`);
+      if (current && current.dataset.revisionId === id && current.dataset.renderer === renderer) continue;
+      if (current) { codeRenderer?.clear(current); current.remove(); }
+      if (!id) continue;
+      const e = document.evidence.find(item => item.id === id);
+      const version = side === "old" ? "Before" : "After";
+      const card = window.document.createElement("section");
+      card.className = "briefing-revision";
+      card.dataset.revisionSide = side;
+      card.dataset.revisionId = id;
+      card.dataset.renderer = renderer;
+      card.dataset.pending = "";
+      card.setAttribute("aria-label", `${version} · ${e.path}`);
+      card.innerHTML = `<header>
+        <h3>${version} <span>${lineRange(e.startLine, e.endLine)}</span></h3>
+        ${action("Open full file", `data-briefing-file="${esc(id)}" aria-label="Open full file · ${version}"`)}
+        <button type="button" class="briefing-revision-close" data-briefing-close-revision="${side}" aria-label="Close ${version} revision" title="Close ${version} revision">×</button>
+        <span class="briefing-source-label" title="${esc(e.path)}">${esc(e.path)}</span>
+      </header>${fileBody}`;
+      // Insert only the new side. Moving the other iframe would reload its editor.
+      if (side === "old") stack.prepend(card); else stack.append(card);
+    }
+    keepCitation?.();
+    loadVisibleRevisions();
+    syncRevisionLinks();
+  }
+  function closeRevision(side) {
+    if (!inspection?.revisions?.[side]) return;
+    const { excerptId, revisions } = inspection;
+    const excerpt = view.querySelector(`.briefing-excerpt[data-briefing-block="${CSS.escape(excerptId)}"]`);
+    const link = excerpt?.querySelector(`[data-briefing-revision="${CSS.escape(revisions[side])}"]`);
+    delete revisions[side];
+    if (!revisions.old && !revisions.new) inspection = null;
+    renderInspector();
+    saveReadingState();
+    if (pane.closest("dialog[open]")) {
+      if (inspection) pane.querySelector("[data-briefing-close-revision]")?.focus({ preventScroll: true });
+      else options.closeTools?.();
+    } else link?.focus({ preventScroll: true });
+  }
+  function inspectRevision(e, el) {
+    const excerptId = el.closest(".briefing-excerpt")?.dataset.briefingBlock ?? inspection?.excerptId;
+    if (!excerptId) return;
+    const inPane = pane.contains(el);
+    if (inspection?.excerptId !== excerptId) inspection = { excerptId, revisions: {} };
+    if (inspection.revisions[e.side] === e.id && !toolsCollapsed() && pane.querySelector(".briefing-revisions")?.getClientRects().length) {
+      closeRevision(e.side); return;
+    }
+    inspection.revisions[e.side] = e.id;
+    selected = null;
+    if (toolsCollapsed()) rememberAnchor();
+    openTools();
+    renderRevisionPane();
+    highlight();
+    if (inPane) pane.querySelector(`[data-briefing-close-revision="${e.side}"]`)?.focus({ preventScroll: true });
+    saveReadingState();
   }
   function diagramEvidenceHtml(element) {
     if (!element.evidenceIds.length) return evidenceHtml(null, element.sourceReview?.reason);
@@ -489,6 +629,8 @@ function createBriefingReader(options) {
     return sources + (element.sourceReview?.status === "limit" ? evidenceHtml(null, element.sourceReview.reason) : "");
   }
   function renderInspector() {
+    if (inspection?.revisions) { renderRevisionPane(); return; }
+    syncRevisionLinks();
     codeRenderer?.clear(pane);
     if (!inspection) { pane.innerHTML = inspectorHeader("Evidence", "Explore this change") + '<div class="briefing-evidence-scroll"><p class="muted">Inspect a passage, diagram, or source citation. Evidence stays here while you read.</p></div>'; return; }
     if (inspection.frozen) {
@@ -684,6 +826,12 @@ function createBriefingReader(options) {
       if (target) { target.scrollIntoView({ block: "center" }); target.focus({ preventScroll: true }); }
       return;
     }
+    if (el.dataset.briefingCloseRevision) { closeRevision(el.dataset.briefingCloseRevision); return; }
+    if (el.dataset.briefingRevision) {
+      const e = document?.evidence.find(item => item.id === el.dataset.briefingRevision);
+      if (e?.available) inspectRevision(e, el);
+      return;
+    }
     if (el.dataset.briefingFile) {
       const e = document.evidence.find(e => e.id === el.dataset.briefingFile);
       if (e?.available) openFullFile(e, el);
@@ -701,12 +849,21 @@ function createBriefingReader(options) {
     }
   }
   [view, outline, pane, chips].forEach(el => el.addEventListener("click", click));
+  pane.addEventListener("keydown", event => {
+    const card = event.target.closest("[data-revision-side]");
+    if (event.key === "Escape" && card && !event.defaultPrevented) {
+      event.preventDefault();
+      closeRevision(card.dataset.revisionSide);
+    }
+  });
   return {
     render, renderChips, rememberAnchor, restoreAnchor, inspectEvidence, syncTools, syncDiffView,
     setActive(value) {
+      const activated = value && !active;
       if (active && !value) { presentation()?.closePane(pane); rememberAnchor(); saveReadingState(); }
       active = value;
       codeRenderer?.setActive(active);
+      if (activated && inspection?.revisions) renderRevisionPane();
       if (active) { restoreWidthPreference(); syncDiffView(); syncTools(); restoreAnchor(); revealSelectedEvidence(); }
     },
     context() {

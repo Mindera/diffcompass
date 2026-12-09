@@ -89,7 +89,7 @@ try {
   assert.equal(await group.locator('.briefing-excerpt').count(), 3);
   assert.match(await groupedExcerpt.locator('.briefing-source-label').innerText(), / · After this change · /);
   assert.equal(await comparison.locator('.briefing-file-link').count(), 1);
-  assert.deepEqual(await comparison.locator('.briefing-range-link').evaluateAll(links => links.map(link => link.dataset.briefingFile)), [prior[0].id, excerpts[2].id]);
+  assert.deepEqual(await comparison.locator('.briefing-range-link').evaluateAll(links => links.map(link => link.dataset.briefingRevision)), [prior[0].id, excerpts[2].id]);
   assert.deepEqual(await comparison.locator('[data-briefing-ask]').evaluate(link => [link.dataset.briefingAsk, link.dataset.briefingAskWith]), ['paired-before', `cite-${excerpts[2].id}`]);
   assert.deepEqual(await comparison.locator('[data-old-line]:not([data-old-line=""]) .briefing-line-content').allTextContents(), [prior[0].quote]);
   assert.deepEqual(await comparison.locator('[data-new-line]:not([data-new-line=""]) .briefing-line-content').allTextContents(), [excerpts[2].quote]);

@@ -39,10 +39,11 @@ it through prose, inline source excerpts, and interactive diagrams.
   has one filename with **Before** and **After** line links. A passage citing
   just one revision also shows Git’s addition and deletion markers when its
   cited lines changed. Gaps between cited ranges are marked.
-  Click either line range or **Open full file** to read the saved revision in
-  your preferred renderer, Monaco or Shiki, with the cited lines highlighted.
-  Click outside the file, press Escape, or choose **Back to briefing** to return
-  to the passage.
+  Click **Before** or **After** to read the saved file in the Evidence pane
+  with the cited lines highlighted in Monaco or Shiki. One revision fills the
+  pane. Open both to see Before above After. Each revision scrolls independently.
+  Close either revision to give the other the full pane. **Open full file**
+  opens a larger dialog.
 - **Inspect a diagram.** Select a component, relationship, or sequence message to
   see its captured source evidence. **Present** expands the diagram and keeps
   that evidence beside it when you select an element.

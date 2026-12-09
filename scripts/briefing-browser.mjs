@@ -49,9 +49,9 @@ try {
   const fullFile = source.getByRole('button', { name: 'Open full file', exact: true });
   await fullFile.click();
   const dialog = page.getByRole('dialog', { name: 'cart.ts' });
-  const marked = dialog.locator('.briefing-cited-lines > span:last-child');
+  const marked = dialog.locator('.briefing-cited-lines');
   await marked.waitFor();
-  assert.equal(await marked.textContent(), (await cited.locator('.briefing-line-content').allTextContents()).join('\n'));
+  assert.deepEqual(await marked.locator('.briefing-line-content').allTextContents(), await cited.locator('.briefing-line-content').allTextContents());
   assert.ok(await marked.locator('.syntax-token').evaluateAll(tokens => new Set(tokens.map(token => getComputedStyle(token).color)).size > 1), 'The cited code has syntax colors');
   assert.ok(await dialog.locator('.briefing-file-chunk:not(.briefing-cited-lines) .syntax-token').count() > 0, 'The surrounding full file is highlighted too');
   assert.ok(await dialog.locator('.briefing-file-chunk:not(.briefing-cited-lines)').count() > 0);

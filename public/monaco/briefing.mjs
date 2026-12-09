@@ -43,7 +43,23 @@ async function start() {
     editor.createDecorationsCollection([{ range, options: { isWholeLine: true, className: "cited-file-line", linesDecorationsClassName: "cited-file-gutter" } }]);
     editor.addCommand(monaco.KeyCode.Escape, () => host.close(), "!findWidgetVisible");
     host.ready({ dispose, theme(value) { applyTheme(value.syntax, value.light); },
-      view(value) { editor.updateOptions({ wordWrap: value.wrap === "wrap" ? "on" : "off" }); } });
+      view(value) {
+        if (value.wrap !== currentView.wrap) editor.updateOptions({ wordWrap: value.wrap === "wrap" ? "on" : "off" });
+        currentView = value;
+      },
+      preserveCitation() {
+        if (!editor.getVisibleRanges().some(visible => visible.containsPosition(range.getStartPosition()))) return;
+        return () => {
+          if (disposed) return;
+          editor.layout();
+          const top = editor.getTopForLineNumber(startLine), bottom = editor.getBottomForLineNumber(endLine);
+          const viewport = editor.getLayoutInfo().height, scroll = editor.getScrollTop();
+          if (top < scroll || bottom > scroll + viewport) {
+            editor.setScrollTop(top - Math.max(0, (viewport - (bottom - top)) / 2), monaco.editor.ScrollType.Immediate);
+          }
+        };
+      },
+    });
     if (!disposed) {
       // The parent reveals the iframe on ready. Measure its visible viewport before scrolling.
       editor.layout();
