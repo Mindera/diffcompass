@@ -24,6 +24,7 @@ async function start() {
   const languageFor = path => monaco.languages.getLanguages().find(item => item.extensions?.some(extension => path.endsWith(extension)) || item.filenames?.includes(path.split("/").at(-1)))?.id || "plaintext";
   const root = document.getElementById("excerpts");
   let currentView = payload.view;
+  root.dataset.layout = currentView.layout;
   const readingOptions = {
     readOnly: true, domReadOnly: true, editContext: false,
     fontSize: 12, lineHeight: 20, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -64,8 +65,9 @@ async function start() {
       if (disposed) return;
       for (const { editor, panes } of editors) {
         const height = Math.max(32, ...panes.map(pane => pane.getContentHeight()));
-        editor.getContainerDomNode().style.height = `${height}px`;
-        editor.layout({ width: root.clientWidth, height });
+        const container = editor.getContainerDomNode();
+        container.style.height = `${height}px`;
+        editor.layout({ width: container.clientWidth, height });
       }
       host.height(root.getBoundingClientRect().height);
     });
@@ -87,10 +89,29 @@ async function start() {
       contextmenu: false, automaticLayout: false,
     };
     let editor, panes;
-    if (rows[0].kind === "source") {
-      const first = rows[0].line;
-      editor = monaco.editor.create(container, { ...options, model: model(rows, "source"), ariaLabel: "Cited source",
-        lineNumbers: line => String(first + line - 1), lineNumbersMinChars: Math.max(3, String(rows.at(-1).line).length + 1) });
+    const kind = rows[0].kind;
+    const oneSided = (kind === "addition" || kind === "deletion") && rows.every(row => row.kind === kind);
+    if (kind === "source" || oneSided) {
+      // An empty Monaco model still has line 1. Diffing it would show a change
+      // on the absent side, so decorate the actual Git rows directly.
+      const added = kind === "addition";
+      const coordinate = oneSided ? (added ? "newLine" : "oldLine") : "line";
+      const firstLine = rows[0][coordinate];
+      if (oneSided) container.dataset.onlySide = added ? "new" : "old";
+      const source = model(rows, "source");
+      editor = monaco.editor.create(container, { ...options, model: source,
+        ariaLabel: oneSided ? (added ? "Added lines" : "Removed lines") : "Cited source",
+        lineNumbers: line => String(firstLine + line - 1),
+        lineNumbersMinChars: Math.max(3, String(rows.at(-1)[coordinate]).length + 1), lineDecorationsWidth: oneSided ? 24 : 12 });
+      if (oneSided) {
+        const mark = added ? "insert" : "delete";
+        const decoration = { isWholeLine: true,
+          className: `line-${mark}`, marginClassName: `gutter-${mark}`,
+          firstLineDecorationClassName: `${mark}-sign codicon codicon-diff-${added ? "insert" : "remove"}` };
+        editor.createDecorationsCollection(rows.map((_, i) => ({
+          range: new monaco.Range(i + 1, 1, i + 1, source.getLineMaxColumn(i + 1)), options: decoration,
+        })));
+      }
       panes = [editor];
     } else {
       const before = rows.filter(row => row.kind !== "addition"), after = rows.filter(row => row.kind !== "deletion");
@@ -117,6 +138,7 @@ async function start() {
   host.ready({ dispose, theme(value) { applyTheme(value.syntax, value.light); }, view(value) {
     if (value.layout === currentView.layout && value.wrap === currentView.wrap) return;
     currentView = value;
+    root.dataset.layout = currentView.layout;
     for (const { editor } of editors) editor.updateOptions(viewOptions());
     layout();
   } });

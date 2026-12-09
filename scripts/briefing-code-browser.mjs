@@ -54,7 +54,7 @@ try {
   });
   doc.evidence.push(...docSources);
   doc.sections.push({ id: 'doc-change', title: 'Team choices', blocks: docSources.map(e => ({ id: `cite-${e.id}`, kind: 'source', evidenceId: e.id })) });
-  // Exercise wrapping on a cited line, independently of the larger saved diff.
+  // A stale patch cannot verify this longer quote. Its source-only fallback still wraps.
   evidence.quote += ' // ' + 'long captured context '.repeat(20);
   await page.route('**/api/session', async route => {
     const current = await (await route.fetch()).json();
@@ -69,22 +69,33 @@ try {
   await source.locator('code span[style]').first().waitFor();
   const group = reader.locator('#briefing-section-cited-ranges');
   const documentary = reader.locator('#briefing-section-doc-change .briefing-excerpt');
+  const addedExcerpt = reader.locator('[data-evidence-id="receipt-body"]');
+  const addedLines = doc.evidence.find(e => e.id === 'receipt-body').quote.split('\n');
+  const additions = addedExcerpt.locator('[data-diff-kind="addition"]');
+  assert.deepEqual(await additions.locator('.briefing-line-content').allTextContents(), addedLines);
+  assert.deepEqual(await additions.locator('.briefing-diff-sign').allTextContents(), addedLines.map(() => '+'));
   assert.equal(await documentary.count(), 1);
-  assert.deepEqual(await documentary.locator('.briefing-range-link').allTextContents(), ['L3–5', 'L3–7']);
+  assert.deepEqual(await documentary.locator('.briefing-range-link').allTextContents(), ['Before L3–5', 'After L3–7']);
+  assert.equal(await documentary.locator('.briefing-file-link').count(), 1);
+  await documentary.getByRole('button', { name: 'Ask about this change' }).click();
+  assert.deepEqual(await page.locator('#briefing-context [data-briefing-chip]').allTextContents(),
+    ['preview-layout.md · Before this change · L3–5', 'preview-layout.md · After this change · L3–7']);
+  await page.locator('#briefing-context [data-briefing-remove]').first().click();
+  await page.locator('#briefing-context [data-briefing-remove]').first().click();
   assert.deepEqual(await documentary.locator('[data-diff-kind="addition"] .briefing-line-content').allTextContents(), ['The team agrees the change before writing code.', '']);
   assert.equal(await documentary.locator('[data-diff-kind="deletion"]').count(), 0);
   const groupedExcerpt = group.locator(`[data-evidence-id="${excerpts[0].id}"]`);
   const comparison = group.locator('.briefing-excerpt:has(.briefing-comparison-sources)');
   assert.equal(await group.locator('.briefing-excerpt').count(), 3);
   assert.match(await groupedExcerpt.locator('.briefing-source-label').innerText(), / · After this change · /);
-  assert.deepEqual(await comparison.locator('.briefing-source-label strong').allTextContents(), ['Before this change', 'After this change']);
+  assert.equal(await comparison.locator('.briefing-file-link').count(), 1);
   assert.deepEqual(await comparison.locator('.briefing-range-link').evaluateAll(links => links.map(link => link.dataset.briefingFile)), [prior[0].id, excerpts[2].id]);
-  assert.deepEqual(await comparison.locator('[data-briefing-ask]').evaluateAll(links => links.map(link => link.dataset.briefingAsk)), ['paired-before', `cite-${excerpts[2].id}`]);
+  assert.deepEqual(await comparison.locator('[data-briefing-ask]').evaluate(link => [link.dataset.briefingAsk, link.dataset.briefingAskWith]), ['paired-before', `cite-${excerpts[2].id}`]);
   assert.deepEqual(await comparison.locator('[data-old-line]:not([data-old-line=""]) .briefing-line-content').allTextContents(), [prior[0].quote]);
   assert.deepEqual(await comparison.locator('[data-new-line]:not([data-new-line=""]) .briefing-line-content').allTextContents(), [excerpts[2].quote]);
   assert.match(await group.locator('[data-briefing-block="standalone-before"] .briefing-source-label').innerText(), / · Before this change · /);
   assert.deepEqual(await groupedExcerpt.locator('.briefing-line-content').allTextContents(), excerpts.slice(0, 2).map(e => e.quote));
-  assert.deepEqual(await groupedExcerpt.locator('[data-source-line]').evaluateAll(rows => rows.map(r => Number(r.dataset.sourceLine))), excerpts.slice(0, 2).map(e => e.startLine));
+  assert.deepEqual(await groupedExcerpt.locator('[data-new-line]').evaluateAll(rows => rows.map(r => Number(r.dataset.newLine))), excerpts.slice(0, 2).map(e => e.startLine));
   assert.equal(await group.locator('.briefing-diff-note').textContent(), `L${original.startLine + 1} omitted`);
   await group.getByRole('button', { name: /^Revisit/ }).click();
   assert.ok(await groupedExcerpt.evaluate(el => document.activeElement === el));
@@ -93,6 +104,7 @@ try {
   assert.equal(await reader.locator('[data-briefing-layout="unified"]').getAttribute('aria-pressed'), 'true');
   assert.equal((await source.textContent()).includes('Before → After'), false);
   await reader.locator('[data-briefing-layout="split"]').click();
+  assert.deepEqual(await comparison.locator('.briefing-source-label strong').allTextContents(), ['Before this change', 'After this change']);
   const savedWrap = page.waitForResponse(response => response.url().endsWith('/api/preferences') && response.request().postDataJSON()?.diffWrap === 'wrap' && response.request().postDataJSON()?.diffLayout === 'split');
   await reader.locator('[data-briefing-wrap="wrap"]').click();
   // Drain earlier saves so the later Scroll wait cannot match the first Split save.
@@ -157,6 +169,21 @@ try {
   const comparisonFrame = comparison.frameLocator('iframe:not([hidden])');
   await comparisonFrame.locator('.monaco-diff-editor').waitFor();
   assert.deepEqual(await diffQuotes(comparisonFrame), [prior[0].quote, excerpts[2].quote]);
+  // Monaco represents empty models with a line. A purely added excerpt must
+  // display every real addition and no fabricated removal in either layout.
+  await addedExcerpt.scrollIntoViewIfNeeded();
+  const addedFrame = addedExcerpt.frameLocator('iframe:not([hidden])');
+  for (const layout of ['unified', 'split']) {
+    await reader.locator(`[data-briefing-layout="${layout}"]`).click();
+    await addedExcerpt.scrollIntoViewIfNeeded();
+    const pane = addedFrame.locator(`#excerpts[data-layout="${layout}"] [data-only-side="new"]`);
+    await pane.locator('.insert-sign').first().waitFor();
+    assert.equal(await pane.locator('.insert-sign').count(), addedLines.length);
+    assert.equal(await addedFrame.locator('.delete-sign').count(), 0);
+    assert.ok(await pane.locator('.line-insert').evaluateAll((rows, count) => rows.length >= count && rows.every(el => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'), addedLines.length));
+    assert.ok(await pane.evaluate((el, split) => Math.abs(el.clientWidth / innerWidth - (split ? 0.5 : 1)) < .01, layout === 'split'));
+  }
+  await comparison.scrollIntoViewIfNeeded();
   await reader.locator('[data-briefing-layout="split"]').click();
   await comparisonFrame.locator('.monaco-diff-editor.side-by-side').waitFor();
   assert.ok(await comparisonFrame.locator('body').evaluate(() => monaco.editor.getEditors()
@@ -176,7 +203,7 @@ try {
   const paneEditor = await paneFrame.contentFrame();
   await reader.locator('[data-briefing-layout="split"]').click();
   await reader.locator('[data-briefing-wrap="scroll"]').click();
-  await paneEditor.locator('.monaco-diff-editor.side-by-side').first().waitFor();
+  await paneEditor.locator('#excerpts[data-layout="split"] [data-only-side="new"] .insert-sign').first().waitFor();
   for (const snippet of [frame, paneEditor]) {
     await snippet.waitForFunction(() => monaco.editor.getEditors().every(editor => editor.getOption(monaco.editor.EditorOption.wordWrap) === 'off'));
   }

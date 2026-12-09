@@ -107,6 +107,11 @@ html.map-pane-resizing iframe { pointer-events: none !important; }
 .briefing-comparison-sources .briefing-excerpt-heading { min-width: 0; flex-wrap: wrap; gap: 4px 12px; }
 .briefing-comparison-sources .briefing-source-label { flex: 1 1 12rem; }
 .briefing-comparison-sources .briefing-source-label strong { color: var(--text); }
+.briefing-comparison-sources .briefing-diff-summary { grid-column: 1 / -1; }
+.briefing-inline-ranges { font: 11px/1.6 var(--font-mono, monospace); color: var(--muted); }
+.briefing-excerpt-heading.briefing-inline-ranges > span { flex: 0 1 auto; }
+.briefing-inline-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 7px; }
+.briefing-inline-ranges .text-button { margin-left: auto; }
 .briefing-split .briefing-comparison-sources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .briefing-split .briefing-comparison-sources > :first-child { border-right: 1px solid var(--border); }
 .briefing-diff-title { margin-right: auto; }
