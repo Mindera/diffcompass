@@ -11,7 +11,7 @@
 .briefing-layout-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
 .briefing-layout-button:focus-visible, .briefing-pane-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .briefing-pane-toggle { flex-shrink: 0; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; font-size: 20px; line-height: 1; }
-.briefing-pane-collapsed > :not(header), .briefing-pane-collapsed > header > div { display: none; }
+.briefing-pane-collapsed > :not(header), .briefing-pane-collapsed > header > :not(.briefing-pane-toggle) { display: none; }
 .briefing-inspector.briefing-pane-collapsed > header { padding: 6px 5px; border-bottom: 0; justify-content: center; }
 .briefing-heading { margin-bottom: 30px; }
 .briefing-heading h1 { font-size: clamp(28px, 3vw, 42px); line-height: 1.18; letter-spacing: -.03em; max-width: 24ch; margin: 14px 0; }
@@ -136,6 +136,8 @@ html.map-pane-resizing iframe { pointer-events: none !important; }
 .briefing-cited-code .briefing-code-line { grid-template-columns: 4em minmax(0, 1fr); }
 .briefing-split:not(.briefing-wrap) .briefing-cited-code code { width: max-content; }
 .briefing-excerpt-heading .briefing-range-link { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.briefing-excerpt-heading .briefing-range-link:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--accent); }
+.briefing-excerpt-heading .briefing-range-link[aria-expanded="true"] { text-decoration-thickness: 2px; }
 .briefing-excerpt-heading .briefing-file-link { color: var(--text); }
 .briefing-excerpt-heading .text-button { white-space: nowrap; }
 .briefing-repeat { display: flex; align-items: center; gap: 1rem; }
@@ -153,9 +155,22 @@ html.map-pane-resizing iframe { pointer-events: none !important; }
 .briefing-file-monaco .briefing-code-frame { position: absolute; inset: 0; }
 .briefing-file-body > p { padding: 0 18px; }
 .briefing-file-body pre { margin: 0; padding: 12px 0; width: max-content; min-width: 100%; font: 12px/1.7 var(--font-mono, monospace); }
-.briefing-file-chunk { display: grid; grid-template-columns: 5em 1fr; padding-right: 1em; border-left: 3px solid transparent; }
+.briefing-file-chunk { display: block; padding-right: 1em; border-left: 3px solid transparent; }
+.briefing-file-line { display: grid; grid-template-columns: 5em minmax(0, 1fr); }
+.briefing-wrap .briefing-file-body pre { width: 100%; }
 .briefing-file-gutter { padding-right: 1em; color: var(--muted); user-select: none; text-align: right; }
 .briefing-cited-lines { background: color-mix(in srgb, var(--accent) 14%, var(--bg)); border-left-color: var(--accent); }
+.briefing-revisions { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
+.briefing-revision { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+.briefing-revision + .briefing-revision { border-top: 1px solid var(--border); }
+.briefing-revision > header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.briefing-revision .briefing-source-label { grid-column: 1 / -1; }
+.briefing-revision h3 { margin: 0; font-size: 13px; }
+.briefing-revision h3 span { color: var(--muted); font: 11px/1.6 var(--font-mono, monospace); }
+.briefing-revision .text-button { font-size: 12px; }
+.briefing-revision-close { border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 18px; width: 28px; height: 28px; cursor: pointer; }
+.briefing-revision-close:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--text); }
+.briefing-revision .briefing-file-body { flex: 1; height: auto; overscroll-behavior: contain; }
 .briefing-split-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--briefing-row-count), auto); }
 .briefing-diff-column { display: grid; grid-template-rows: subgrid; grid-row: 1 / -1; min-width: 0; overflow-x: auto; }
 .briefing-diff-column:first-child { border-right: 1px solid var(--border); }

@@ -5086,13 +5086,19 @@ function getBriefingReader() {
     },
   });
 }
+function moveBriefingPanel(parent) {
+  const panel = elements["agent-panel"];
+  // Preserve the open revision editors and their scroll positions across the mobile sheet.
+  if (parent.moveBefore) parent.moveBefore(panel, null);
+  else parent.appendChild(panel);
+}
 function openBriefingSheet() {
   const sheet = elements["briefing-sheet"];
   if (sheet.open) return;
   briefingSheetTrigger = document.activeElement;
-  sheet.appendChild(elements["agent-panel"]);
-  briefingReader?.syncTools();
+  moveBriefingPanel(sheet);
   sheet.showModal();
+  briefingReader?.syncTools();
 }
 function closeBriefingSheet() { if (elements["briefing-sheet"].open) elements["briefing-sheet"].close(); }
 function syncBriefingLayout() {
@@ -8631,7 +8637,9 @@ window.setInterval(checkForUpdate, 6 * 60 * 60 * 1_000);
 elements["briefing-mobile-tools"].addEventListener("click", openBriefingSheet);
 elements["briefing-sheet-close"].addEventListener("click", closeBriefingSheet);
 elements["briefing-sheet"].addEventListener("close", () => {
-  elements.workspace.appendChild(elements["agent-panel"]);
-  if (briefingSheetTrigger?.isConnected) briefingSheetTrigger.focus();
+  if (elements["briefing-sheet"].open) return;
+  moveBriefingPanel(elements.workspace);
+  briefingReader?.syncTools();
+  if (briefingSheetTrigger?.isConnected) briefingSheetTrigger.focus({ preventScroll: true });
 });
 matchMedia("(max-width: 900px)").addEventListener("change", event => { if (!event.matches) closeBriefingSheet(); });

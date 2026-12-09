@@ -53,12 +53,12 @@ function mountFrame(slot, title, handlers) {
   return connection;
 }
 
-export function createBriefingCodeRenderer() {
+export function createBriefingCodeRenderer(onPreferenceChange) {
   const entries = new Map();
   const offscreen = new Set();
   const offscreenLimit = 6;
   let active = false;
-  let fullFile;
+  const fullFiles = new Map();
   let view = { layout: "unified", wrap: "scroll" };
   const theme = () => ({ syntax: document.documentElement.dataset.syntaxTheme || "diffcompass", light: document.documentElement.dataset.theme === "light" });
   const wantsMonaco = () => (document.getElementById("diff-renderer")?.value || preferredBriefingRenderer()) === "monaco";
@@ -122,28 +122,27 @@ export function createBriefingCodeRenderer() {
       present(entry);
       if (wantsMonaco()) mount(entry); else unload(entry);
     }
+    onPreferenceChange?.();
   }
   document.addEventListener("change", event => { if (event.target.id === "diff-renderer") refreshPreference(); });
   window.addEventListener("storage", event => { if (event.key === "diffcompass-diff-renderer") refreshPreference(); });
   const themes = new MutationObserver(() => {
     for (const entry of entries.values()) entry.connection?.child?.theme(theme());
-    fullFile?.child?.theme(theme());
+    for (const file of fullFiles.values()) file.child?.theme(theme());
   });
   themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-syntax-theme"] });
   return {
     wantsMonaco,
+    preserveFileCitation(slot) { return fullFiles.get(slot)?.child?.preserveCitation(); },
     openFile(slot, evidence, text, handlers) {
       const { path, startLine, endLine } = evidence;
       const connection = mountFrame(slot, `Full file: ${path}`, {
         ...handlers,
         payload: () => ({ path, fullFile: { text, startLine, endLine }, theme: theme(), view }),
-        ready(child) { child.theme(theme()); handlers.ready(); },
+        ready(child) { child.theme(theme()); child.view(view); handlers.ready(); },
+        failed() { fullFiles.delete(slot); handlers.failed(); },
       });
-      fullFile = connection;
-      return () => {
-        connection.dispose();
-        if (fullFile === connection) fullFile = null;
-      };
+      fullFiles.set(slot, connection);
     },
     sync(root, evidence) {
       for (const source of root.querySelectorAll(".briefing-source[data-evidence-id]")) {
@@ -161,6 +160,9 @@ export function createBriefingCodeRenderer() {
       }
     },
     clear(root) {
+      for (const [slot, file] of fullFiles) {
+        if (root.contains(slot)) { file.dispose(); fullFiles.delete(slot); }
+      }
       for (const [slot, entry] of entries) {
         if (!root.contains(slot)) continue;
         visibility.unobserve(slot); unload(entry); entry.notice?.remove(); entries.delete(slot);
@@ -175,7 +177,7 @@ export function createBriefingCodeRenderer() {
     setView(value) {
       view = value;
       for (const entry of entries.values()) entry.connection?.child?.view(view);
-      fullFile?.child?.view(view);
+      for (const file of fullFiles.values()) file.child?.view(view);
     },
   };
 }
