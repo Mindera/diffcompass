@@ -4,8 +4,8 @@ import callTree from "../public/call-tree.js" with { type: "text" };
 import callTreeStyles from "../public/call-tree.css" with { type: "text" };
 import { briefingDiagramHtml } from "./briefing-diagrams.ts";
 import { briefingSourceVersion, type BriefingDocument, type BriefingEvidence } from "./briefing.ts";
-import { briefingEvidenceText } from "./briefing-diff.ts";
-import { briefingPassages, briefingReaderScript, compareBriefingExcerpts } from "./briefing-excerpts.ts";
+import { briefingDiffText, briefingEvidenceText } from "./briefing-diff.ts";
+import { briefingPassages, briefingReaderScript, citedBriefingDiff, compareBriefingExcerpts } from "./briefing-excerpts.ts";
 // @ts-expect-error Bun embeds the shared reader styles.
 import styles from "../public/briefing.css" with { type: "text" };
 const escape = (text: string) => text.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -22,12 +22,14 @@ export function briefingMarkdown(document?: BriefingDocument): string {
       if (passage.kind === "comparison") {
         const before = passage.before.e, after = passage.after.e;
         const rows = compareBriefingExcerpts(before, after);
-        const diff = rows.map(row => (row.kind === "deletion" ? "-" : row.kind === "addition" ? "+" : " ") + row.content).join("\n");
-        lines.push(`**Excerpt diff** · ${citation(before)} → ${citation(after)}`, "", fence(diff, "diff"), "");
+        lines.push(`**Excerpt diff** · ${citation(before)} → ${citation(after)}`, "", fence(briefingDiffText(rows), "diff"), "");
         continue;
       }
       if (passage.kind === "excerpt") {
-        for (const { e } of passage.citations) lines.push(citation(e), "", fence(e.quote), "");
+        const ranges = passage.citations.map(item => item.e);
+        const rows = citedBriefingDiff(ranges);
+        if (rows) lines.push(ranges.map(citation).join(" · "), "", fence(briefingDiffText(rows), "diff"), "");
+        else for (const e of ranges) lines.push(citation(e), "", fence(e.quote), "");
         continue;
       }
       if (passage.kind === "revisit") { lines.push(`Revisit ${citation(passage.citation.e)}`, ""); continue; }
@@ -44,7 +46,7 @@ export function briefingMarkdown(document?: BriefingDocument): string {
     }
   }
   lines.push("### Briefing evidence", "");
-  for (const e of document.evidence) lines.push(`<a id="briefing-evidence-${e.id}"></a>`, `**${escape(e.path)}:${e.startLine}–${e.endLine} (${e.side}; ${e.kind})**`, "", e.available && (e.kind !== "code" || e.diff?.available) ? fence(briefingEvidenceText(e), e.kind === "code" ? "diff" : "") : escape(briefingEvidenceText(e)), "");
+  for (const e of document.evidence) lines.push(`<a id="briefing-evidence-${e.id}"></a>`, `**${escape(e.path)}:${e.startLine}–${e.endLine} (${e.side}; ${e.kind})**`, "", e.available && (e.kind !== "code" || e.diff?.available) ? fence(briefingEvidenceText(e), e.diff?.available ? "diff" : "") : escape(briefingEvidenceText(e)), "");
   return lines.join("\n") + "\n";
 }
 export function withBriefingExport(html: string, document: BriefingDocument | undefined, comparison: { repositoryName: string; branch?: string }): string {

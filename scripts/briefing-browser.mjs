@@ -43,9 +43,9 @@ try {
   assert.equal(await page.locator('#briefing-view .briefing-excerpt').count(), 3);
   const source = page.locator('#briefing-view [data-evidence-id="subtotal-body"]');
   assert.match(await source.textContent(), /export function subtotal/);
-  const cited = source.locator('[data-source-line]');
+  const cited = source.locator('[data-new-line]:not([data-new-line=""])');
   assert.ok(await cited.count() > 0);
-  assert.equal(await source.locator('[data-diff-kind]').count(), 0);
+  assert.ok(await source.locator('[data-diff-kind="addition"]').count() > 0);
   const fullFile = source.getByRole('button', { name: 'Open full file', exact: true });
   await fullFile.click();
   const dialog = page.getByRole('dialog', { name: 'cart.ts' });
@@ -56,6 +56,18 @@ try {
   assert.ok(await dialog.locator('.briefing-file-chunk:not(.briefing-cited-lines) .syntax-token').count() > 0, 'The surrounding full file is highlighted too');
   assert.ok(await dialog.locator('.briefing-file-chunk:not(.briefing-cited-lines)').count() > 0);
   await dialog.getByRole('button', { name: 'Back to briefing' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  assert.ok(await fullFile.evaluate(el => el === document.activeElement));
+  await fullFile.click();
+  await marked.waitFor();
+  const bounds = await marked.boundingBox();
+  await page.mouse.click(bounds.x + 8, bounds.y + 8);
+  assert.equal(await dialog.isVisible(), true, 'Clicking code keeps the full file open');
+  await page.mouse.move(bounds.x + 8, bounds.y + 8);
+  await page.mouse.down(); await page.mouse.move(2, 2, { steps: 8 }); await page.mouse.up();
+  assert.equal(await dialog.isVisible(), true, 'Dragging from the code to the backdrop keeps the full file open');
+  await page.mouse.click(2, 2);
+  await dialog.waitFor({ state: 'detached' });
   assert.ok(await fullFile.evaluate(el => el === document.activeElement));
   const box = await source.boundingBox();
   assert.ok(box.y + box.height < 1000, 'Implementation code appears in the opening viewport');
@@ -249,8 +261,12 @@ try {
   const header = { 'x-diffcompass-token': new URLSearchParams(new URL(url).hash.slice(1)).get('token') };
   const snapshot = await (await page.request.get(new URL('/api/session', url).href, { headers: header })).json();
   const evidence = snapshot.outline.briefing.evidence.find(e => e.id === 'subtotal-body');
-  const models = await frame.evaluate(() => monaco.editor.getModels().map(model => model.getValue()));
-  assert.deepEqual(models, [evidence.quote], 'Monaco contains exactly the lines cited in this passage');
+  const models = await frame.evaluate(() => {
+    const { original, modified } = monaco.editor.getDiffEditors()[0].getModel();
+    return [original.getValue(), modified.getValue()];
+  });
+  const baseline = await source.locator('[data-old-line]:not([data-old-line=""]) .briefing-line-content').allTextContents();
+  assert.deepEqual(models, [baseline.join('\n'), evidence.quote], 'Monaco shows the cited lines with their captured Git counterparts');
   assert.ok(await frame.evaluate(() => monaco.editor.getEditors().every(editor => editor.getOption(monaco.editor.EditorOption.readOnly))));
   const inspected = await page.locator('#briefing-inspector').textContent();
   // Monaco's line can extend outside the narrow pane. Click a visible token below the sticky toolbar.

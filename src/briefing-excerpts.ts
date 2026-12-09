@@ -10,7 +10,7 @@ type Passage = OtherBlock | Revisit
   | { kind: "excerpt"; citations: Citation[] }
   | { kind: "comparison"; before: Citation; after: Citation };
 
-/** Keep these two functions self-contained. The browser and Markdown export use the same comparison. */
+/** These functions also run in the embedded browser reader. */
 export function briefingPassages(blocks: NarrativeBlock[], evidence: Map<string, BriefingEvidence>, firstCitations: Map<string, string>): Passage[] {
   const items = blocks.map((block): OtherBlock | Revisit | { kind: "citation"; citation: Citation } => {
     if (block.kind !== "source") return { kind: "block", block };
@@ -41,11 +41,60 @@ export function briefingPassages(blocks: NarrativeBlock[], evidence: Map<string,
     }
     const previous = passages.at(-1);
     const source = previous?.kind === "excerpt" ? previous.citations[0].e : undefined;
-    if (previous?.kind === "excerpt" && source?.kind === citation.e.kind && source.path === citation.e.path && source.side === citation.e.side && source.blob === citation.e.blob) {
+    if (previous?.kind === "excerpt" && source?.kind === citation.e.kind && source.path === citation.e.path && source.side === citation.e.side && source.blob === citation.e.blob && Boolean(source.diff?.available) === Boolean(citation.e.diff?.available)) {
       previous.citations.push(citation);
     } else passages.push({ kind: "excerpt", citations: [citation] });
   }
   return passages;
+}
+
+/** Project a saved Git diff onto the cited lines of one revision. Include a replacement's
+ * counterpart when the citation covers the edit. Never expand a partial quote to its whole hunk. */
+export function citedBriefingDiff(ranges: BriefingEvidence[]): DiffRow[] | undefined {
+  const key = ranges[0]?.side === "old" ? "oldLine" : "newLine";
+  const cited = new Map<number, DiffRow>();
+  const captures: DiffRow[][] = [];
+  for (const e of ranges) {
+    if (!e.diff?.available || e.diff.blobs[e.side] !== e.blob) return;
+    const rows = e.diff.rows.filter(row => row[key] !== null && row[key]! >= e.startLine && row[key]! <= e.endLine);
+    if (rows.length !== e.endLine - e.startLine + 1 || rows.some((row, i) => row[key] !== e.startLine + i) || rows.map(row => row.content).join("\n") !== e.quote) return;
+    for (const row of rows) cited.set(row[key]!, row);
+    captures.push(e.diff.rows);
+  }
+  const before = new Map<number, DiffRow[]>(), after = new Map<number, DiffRow[]>();
+  const changed = (row: DiffRow) => row.kind === "addition" || row.kind === "deletion";
+  const omitted = (row?: DiffRow) => row?.kind === "meta" && row.content.startsWith("…");
+  for (const rows of captures) {
+    for (let i = 0; i < rows.length;) {
+      if (!changed(rows[i]!)) { i++; continue; }
+      const start = i;
+      while (i < rows.length && changed(rows[i]!)) i++;
+      const edit = rows.slice(start, i);
+      const counterpart = edit.filter(row => row[key] === null);
+      if (!counterpart.length || omitted(rows[start - 1]) || omitted(rows[i])) continue;
+      const sameSide = edit.flatMap(row => row[key] === null ? [] : [row[key]!]);
+      if (sameSide.length) {
+        if (!sameSide.every(line => cited.has(line))) continue;
+        if (key === "newLine") before.set(sameSide[0]!, counterpart);
+        else after.set(sameSide.at(-1)!, counterpart);
+      } else {
+        // A deletion between two cited after lines (or an insertion between before lines).
+        const left = rows[start - 1]?.[key], right = rows[i]?.[key];
+        if (left != null && right === left + 1 && cited.has(left) && cited.has(right)) after.set(left, counterpart);
+      }
+    }
+  }
+  const result: DiffRow[] = [];
+  let previous: number | undefined;
+  for (const [line, row] of [...cited].sort(([a], [b]) => a - b)) {
+    if (previous !== undefined && line > previous + 1) {
+      const gap = line === previous + 2 ? `L${previous + 1}` : `L${previous + 1}–${line - 1}`;
+      result.push({ kind: "meta", oldLine: null, newLine: null, content: gap + " omitted" });
+    }
+    result.push(...(before.get(line) ?? []), row, ...(after.get(line) ?? []));
+    previous = line;
+  }
+  return result.some(changed) ? result : undefined;
 }
 
 /** Align exact lines only within the two verified quotes (at most 30 lines each).
@@ -76,4 +125,4 @@ export function compareBriefingExcerpts(before: Pick<BriefingEvidence, "quote" |
   return rows;
 }
 
-export const briefingReaderScript = `const briefingPassages = ${briefingPassages.toString()};\nconst compareBriefingExcerpts = ${compareBriefingExcerpts.toString()};\n${reader}`;
+export const briefingReaderScript = `const briefingPassages = ${briefingPassages.toString()};\nconst citedBriefingDiff = ${citedBriefingDiff.toString()};\nconst compareBriefingExcerpts = ${compareBriefingExcerpts.toString()};\n${reader}`;

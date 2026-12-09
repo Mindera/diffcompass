@@ -82,8 +82,9 @@ export async function captureBriefingDiffs(comparison: GitComparison, document: 
   };
   const cache = new Map<string, Promise<{ oldPath: string | null; newPath: string | null; blobs: { old: string | null; new: string | null }; rows: DiffRow[] }>>();
   for (const evidence of document.evidence) {
-    if (!evidence.available || evidence.kind !== "code" || evidence.diff !== undefined) continue;
+    if (!evidence.available || evidence.diff !== undefined) continue;
     const file = comparison.files.find(f => [f.path, f.oldPath, f.newPath].includes(evidence.path));
+    if (evidence.kind === "document" && !file) continue;
     const key = file?.path ?? evidence.path;
     if (!cache.has(key)) cache.set(key, (async () => {
       const oldPath = file ? file.oldPath : evidence.path, newPath = file ? file.newPath : evidence.path;
@@ -114,9 +115,13 @@ export function validBriefingDiff(value: unknown): value is BriefingDiff {
     d.rows.reduce((n: number, r: DiffRow) => n + r.content.length, 0) <= 25000;
 }
 
+export function briefingDiffText(rows: DiffRow[]): string {
+  return rows.map(r => `${r.kind === "addition" ? "+" : r.kind === "deletion" ? "-" : r.kind === "context" ? " " : ""}${r.content}`).join("\n");
+}
+
 export function briefingEvidenceText(e: BriefingEvidence): string {
   if (!e.available) return e.reason ?? "Source unavailable";
+  if (e.diff?.available) return briefingDiffText(e.diff.rows);
   if (e.kind !== "code") return e.quote;
-  if (!e.diff?.available) return e.diff?.reason ?? "Diff unavailable in this saved Briefing.";
-  return e.diff.rows.map(r => `${r.kind === "addition" ? "+" : r.kind === "deletion" ? "-" : r.kind === "context" ? " " : ""}${r.content}`).join("\n");
+  return e.diff?.reason ?? "Diff unavailable in this saved Briefing.";
 }

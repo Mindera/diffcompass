@@ -7,6 +7,7 @@ function createBriefingReader(options) {
   const syntaxCache = new Map();
   const codeRenderer = options.createCodeRenderer?.();
   let narrativeEvidence = [];
+  const comparisonHeadings = new Map();
   let document = null, session = null, rendered = null, active = false, inspection = null, selected = null, attachments = [], generation = 0, anchor = null;
   const scroll = view.parentElement;
   const blocks = () => document?.sections.flatMap(s => s.blocks) ?? [];
@@ -22,6 +23,10 @@ function createBriefingReader(options) {
     const next = { layout: ["split", "unified"].includes(preferred?.layout) ? preferred.layout : codeView.layout, wrap: ["scroll", "wrap"].includes(preferred?.wrap) ? preferred.wrap : codeView.wrap };
     const layoutChanged = next.layout !== codeView.layout;
     codeView = next;
+    if (layoutChanged) for (const header of view.querySelectorAll("[data-briefing-comparison]")) {
+      const renderHeading = comparisonHeadings.get(header.dataset.briefingComparison);
+      if (renderHeading) header.innerHTML = renderHeading();
+    }
     for (const root of [view, pane]) {
       root.classList.toggle("briefing-split", codeView.layout === "split");
       root.classList.toggle("briefing-wrap", codeView.wrap === "wrap");
@@ -177,6 +182,7 @@ function createBriefingReader(options) {
     view.classList.toggle("briefing-outcome", document?.mode === "authored" && options.outcomeFirst !== false);
     rendered = identity; const ticket = ++generation;
     codeRenderer?.clear(view);
+    comparisonHeadings.clear();
     awaitingDiagrams = Boolean(document);
     const repository = value?.pullRequest?.repository ?? value?.comparison.repositoryName ?? "";
     const branch = value?.pullRequest?.headRefName ?? value?.comparison.branch ?? "detached";
@@ -203,6 +209,8 @@ function createBriefingReader(options) {
   const lineRange = (start, end) => start === end ? `L${start}` : `L${start}–${end}`;
   const sourceVersion = e => e.side === "old" ? "Before this change" : "After this change";
   function focusedExcerpt(ranges) {
+    const diffRows = citedBriefingDiff(ranges);
+    if (diffRows) return { ...ranges[0], diff: { ...ranges[0].diff, rows: diffRows } };
     const lines = new Map();
     for (const e of ranges) e.quote.split("\n").forEach((content, i) => lines.set(e.startLine + i, content));
     const excerptRows = [];
@@ -221,7 +229,7 @@ function createBriefingReader(options) {
     return `<details class="briefing-range-questions"><summary>Ask</summary>${choices.join("")}</details>`;
   }
   function excerptHeading(group, { paired = false, fullPath = false } = {}) {
-    const { block, e } = group[0];
+    const { e } = group[0];
     const path = fullPath || e.kind === "document" ? e.path : e.path.split("/").at(-1);
     const file = fileLabel(e, path);
     const version = sourceVersion(e);
@@ -231,11 +239,25 @@ function createBriefingReader(options) {
       return options.loadFullSource ? `<button type="button" class="briefing-range-link"${target} data-briefing-file="${esc(range.id)}" title="Open full file at ${label}">${label}</button>` : `<span${target}>${label}</span>`;
     }).join(", ");
     const open = options.loadFullSource ? action("Open full file", `data-briefing-file="${esc(e.id)}"${paired ? ` aria-label="Open full file · ${esc(path)} · ${version}"` : ""}`) : "";
-    const attrs = paired && e.side === "old" ? ` data-briefing-block="${esc(block.id)}"` : "";
     const label = paired ? `<strong>${version}</strong> · ${file}` : `${file} · ${version}`;
     const provenance = e.kind === "document" ? "Documentary evidence · " : "";
     const ask = excerptQuestions(group, paired ? `Ask about ${path} · ${version}` : undefined);
-    return `<header class="briefing-excerpt-heading"${attrs}><span class="briefing-source-label">${provenance}${label} · ${ranges}</span>${open}${ask}</header>`;
+    return `<header class="briefing-excerpt-heading"><span class="briefing-source-label">${provenance}${label} · ${ranges}</span>${open}${ask}</header>`;
+  }
+  function comparisonHeading(passage, source) {
+    const before = passage.before.e, after = passage.after.e;
+    if (codeView.layout === "unified" && before.path === after.path) {
+      const path = after.kind === "document" ? after.path : after.path.split("/").at(-1);
+      const range = e => {
+        const label = `${e.side === "old" ? "Before" : "After"} ${lineRange(e.startLine, e.endLine)}`;
+        return options.loadFullSource ? `<button type="button" class="briefing-range-link" data-briefing-file="${esc(e.id)}" title="Open full file · ${sourceVersion(e)}">${label}</button>` : `<span>${label}</span>`;
+      };
+      const ask = options.onAsk ? action("Ask", `data-briefing-ask="${esc(passage.before.block.id)}" data-briefing-ask-with="${esc(passage.after.block.id)}" aria-label="Ask about this change"`) : "";
+      const provenance = after.kind === "document" ? "Documentary evidence · " : "";
+      return `<header class="briefing-excerpt-heading briefing-inline-ranges"><span class="briefing-source-label">${provenance}${fileLabel(after, path)}</span><span class="briefing-inline-counts">${diffCounts(source, true)}</span><span class="briefing-inline-links">${range(before)} <span aria-hidden="true">→</span> ${range(after)}</span>${ask}</header>`;
+    }
+    const fullPath = before.path !== after.path && before.path.split("/").at(-1) === after.path.split("/").at(-1);
+    return [passage.before, passage.after].map(c => excerptHeading([c], { paired: true, fullPath })).join("") + diffSummary(source);
   }
   function sectionHtml(passages, opening) {
     return passages.map((passage, i) => {
@@ -250,9 +272,9 @@ function createBriefingReader(options) {
         const before = passage.before.e, after = passage.after.e;
         source = { ...after, excerptRanges: [before, after], diff: { available: true, oldPath: before.path, newPath: after.path, rows: compareBriefingExcerpts(before, after) } };
         block = passage.after.block;
-        const fullPath = before.path !== after.path && before.path.split("/").at(-1) === after.path.split("/").at(-1);
-        const origins = [passage.before, passage.after].map(c => excerptHeading([c], { paired: true, fullPath }));
-        heading = `<div class="briefing-comparison-sources">${origins.join("")}</div>`;
+        const renderHeading = () => comparisonHeading(passage, source);
+        comparisonHeadings.set(block.id, renderHeading);
+        heading = `<div class="briefing-comparison-sources" data-briefing-comparison="${esc(block.id)}" data-briefing-block="${esc(passage.before.block.id)}">${renderHeading()}</div>`;
       } else {
         source = focusedExcerpt(passage.citations.map(item => item.e));
         block = passage.citations[0].block;
@@ -363,6 +385,15 @@ function createBriefingReader(options) {
       return `<span class="briefing-code-line briefing-${row.kind}" data-diff-kind="${row.kind}" data-old-line="${row.oldLine ?? ""}" data-new-line="${row.newLine ?? ""}"><span class="briefing-diff-number" title="Before">${row.oldLine ?? ""}</span><span class="briefing-diff-number" title="After">${row.newLine ?? ""}</span><span class="briefing-diff-sign">${row.kind === "addition" ? "+" : row.kind === "deletion" ? "−" : " "}</span><span class="briefing-line-content">${content(i)}</span></span>`;
     }).join("");
   }
+  function diffCounts(e, compact = false) {
+    const rows = e.diff.rows;
+    const added = rows.filter(r => r.kind === "addition").length, removed = rows.filter(r => r.kind === "deletion").length;
+    if (!added && !removed) return e.excerptRanges ? "Identical excerpts" : "Unchanged context";
+    return [(!compact || added) && `<span class="briefing-diff-added">+${added}</span>`, (!compact || removed) && `<span class="briefing-diff-removed">−${removed}</span>`].filter(Boolean).join(" ") + (rows.some(r => r.kind === "meta" && r.content.startsWith("… ")) ? " shown" : "");
+  }
+  function diffSummary(e) {
+    return `<div class="briefing-diff-summary">${e.excerptRanges ? '<span class="briefing-diff-title">Excerpt diff</span>' : ""}<span>${diffCounts(e)}</span></div>`;
+  }
   function sourceCodeHtml(e) {
     if (!e?.available) return `<p class="muted">${esc(e?.reason ?? "Source unavailable")}</p>`;
     if (e.excerptRows) return `<pre class="briefing-diff briefing-cited-code" aria-label="Source excerpt · ${sourceVersion(e)}"><code>${codeRowsHtml(e)}</code></pre>`;
@@ -370,10 +401,8 @@ function createBriefingReader(options) {
       if (e.kind === "document") return `<pre><code>${codeRowsHtml(e)}</code></pre>`;
       return `<p class="muted">${esc(e.diff?.reason ?? "Diff unavailable in this saved Briefing. Regenerate the Briefing to capture it.")}</p>`;
     }
-    const added = e.diff.rows.filter(r => r.kind === "addition").length, removed = e.diff.rows.filter(r => r.kind === "deletion").length;
     const paired = Boolean(e.excerptRanges);
-    const counts = added || removed ? `<span class="briefing-diff-added">+${added}</span> <span class="briefing-diff-removed">−${removed}</span>${e.diff.rows.some(r => r.kind === "meta" && r.content.startsWith("… ")) ? " shown" : ""}` : paired ? "Identical excerpts" : "Unchanged context";
-    return `<div class="briefing-diff-summary">${paired ? '<span class="briefing-diff-title">Excerpt diff</span>' : ""}<span>${counts}</span></div><pre class="briefing-diff" aria-label="${paired ? "Diff of cited excerpts" : "Before and after code diff"}"><code>${codeRowsHtml(e)}</code></pre>`;
+    return `${paired ? "" : diffSummary(e)}<pre class="briefing-diff" aria-label="${paired ? "Diff of cited excerpts" : "Before and after code diff"}"><code>${codeRowsHtml(e)}</code></pre>`;
   }
   function renderHighlightedFile(body, evidence, { text, tokens }) {
     const lines = text.split(/\r?\n/);
@@ -398,6 +427,21 @@ function createBriefingReader(options) {
     const status = body.querySelector("[role=status]");
     let dispose;
     dialog.querySelector("button").onclick = () => dialog.close();
+    dialog.setAttribute("closedby", "any");
+    if (!("closedBy" in dialog)) {
+      const onBackdrop = event => {
+        if (event.target !== dialog) return false;
+        const { left, right, top, bottom } = dialog.getBoundingClientRect();
+        return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+      };
+      let pressedOutside = false;
+      dialog.addEventListener("pointerdown", event => { pressedOutside = event.button === 0 && onBackdrop(event); });
+      dialog.addEventListener("pointercancel", () => { pressedOutside = false; });
+      dialog.addEventListener("click", event => {
+        if (pressedOutside && onBackdrop(event)) dialog.close();
+        pressedOutside = false;
+      });
+    }
     dialog.addEventListener("close", () => {
       dispose?.();
       dialog.remove();
@@ -565,18 +609,22 @@ function createBriefingReader(options) {
     if (selected?.blockId === blockId && selected.elementId === elementId) { openTools(); return; }
     inspect(blockId, elementId);
   });
-  function attach(blockId, elementId, { quote, reveal = true } = {}) {
+  function attach(blockId, elementId, { quote, reveal = true, withBlockId } = {}) {
     const b = blockFor(blockId), d = diagramFor(b), e = d?.elements.find(e => e.id === elementId);
     if (!b) return;
-    presentation()?.closePane(pane);
-    const key = JSON.stringify([document.id, blockId, elementId, quote]);
-    if (!attachments.some(a => a.key === key)) {
-      if (attachments.length >= 8) return options.notify?.("Attach at most eight items to a question.");
-      const evidence = document.evidence.filter(source => (e?.evidenceIds ?? (b.kind === "source" ? [b.evidenceId] : [])).includes(source.id));
-      const citation = b.kind === "source" ? evidence[0] : undefined;
-      const label = citation ? `${citation.path.split("/").at(-1)} · ${sourceVersion(citation)} · ${lineRange(citation.startLine, citation.endLine)}` : e?.label ?? d?.title ?? quote?.slice(0, 80) ?? b.text?.slice(0, 80) ?? "Passage";
-      attachments.push({ key, documentId: document.id, blockId, ...(elementId ? { elementId } : {}), ...(quote ? { quote } : {}), label, snapshot: { label, text: quote ?? b.text ?? e?.label ?? d?.title ?? "", evidence: citation ? evidence.map(({ diff, ...source }) => source) : evidence } });
+    const additions = [];
+    for (const block of withBlockId ? [b, blockFor(withBlockId)] : [b]) {
+      if (!block) return;
+      const key = JSON.stringify([document.id, block.id, elementId, quote]);
+      if (attachments.some(a => a.key === key)) continue;
+      const evidence = document.evidence.filter(source => (e?.evidenceIds ?? (block.kind === "source" ? [block.evidenceId] : [])).includes(source.id));
+      const citation = block.kind === "source" ? evidence[0] : undefined;
+      const label = citation ? `${citation.path.split("/").at(-1)} · ${sourceVersion(citation)} · ${lineRange(citation.startLine, citation.endLine)}` : e?.label ?? d?.title ?? quote?.slice(0, 80) ?? block.text?.slice(0, 80) ?? "Passage";
+      additions.push({ key, documentId: document.id, blockId: block.id, ...(elementId ? { elementId } : {}), ...(quote ? { quote } : {}), label, snapshot: { label, text: quote ?? block.text ?? e?.label ?? d?.title ?? "", evidence: citation ? evidence.map(({ diff, ...source }) => source) : evidence } });
     }
+    if (attachments.length + additions.length > 8) return options.notify?.("Attach at most eight items to a question.");
+    attachments.push(...additions);
+    presentation()?.closePane(pane);
     // Inline code already shows its evidence. Asking attaches that excerpt
     // without replacing the inspector with a duplicate of it.
     if (b.kind === "source") openTools();
@@ -628,7 +676,7 @@ function createBriefingReader(options) {
       const selection = window.getSelection(), text = selection?.toString();
       const block = view.querySelector(`[data-briefing-block="${CSS.escape(el.dataset.briefingAsk)}"]`);
       const quote = text && block?.contains(selection.anchorNode) && block?.contains(selection.focusNode) && (blockFor(el.dataset.briefingAsk)?.text ?? "").includes(text) ? text : undefined;
-      return attach(el.dataset.briefingAsk, el.dataset.elementId, { quote, reveal: !pane.contains(el) });
+      return attach(el.dataset.briefingAsk, el.dataset.elementId, { quote, reveal: !pane.contains(el), withBlockId: el.dataset.briefingAskWith });
     }
     if (el.dataset.briefingRevisit) {
       userNavigation();
