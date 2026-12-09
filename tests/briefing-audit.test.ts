@@ -97,6 +97,7 @@ test("initial briefing generation waits for a separate review and repairs invali
   } });
   const result = await agent.createOutline(comparison, DEFAULT_REVIEW_POLICY);
   expect(prompts).toHaveLength(3);
+  expect(prompts[0]).toContain(BRIEFING_PROMPT);
   expect(prompts[1]).toContain("reviewing the causal completeness");
   expect(prompts[1]).toContain("captured-tree");
   expect(prompts[1]).toContain("explain the gap in the audit decision's reason");
@@ -141,6 +142,8 @@ test("Briefing regeneration reviews sequences without changing the tour's flows"
   for (const prompt of prompts) {
     expect(prompt.split(PLAIN_WRITING_PROMPT)).toHaveLength(2);
     expect(prompt).toContain("short labels of at most six words");
+    expect(prompt).toContain("Leave the individual mappings, grouped values and default in the excerpt");
+    expect(prompt).toContain("changing that particular case is the point of the diff");
     expect(prompt).toContain("A section title is never a sentence, a claim or a punchline");
     expect(prompt).toContain("Put the claim in the section's first sentence");
     expect(prompt).toContain("follow the relevant caller or guard in the captured source");

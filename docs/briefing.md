@@ -9,7 +9,9 @@ decisions, and boundaries. Internal changes describe their technical outcome wit
 inventing a user-facing benefit. Author intent and observed behavior ground the
 explanation. The Briefing labels inferred rationale, follows callers and guards for
 behavioral claims, and limits each claim to what the captured code shows. Section
-headings are short labels. Each section opens with its main point.
+headings are short labels. Each section opens with its main point. For a lookup
+table, the excerpt shows the individual cases. The prose explains what callers
+receive or why a particular case changes their behavior.
 
 Code appears as focused before-and-after diffs alongside the prose it supports, starting
 in the opening section for code changes. When a passage cites both versions of a
