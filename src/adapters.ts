@@ -1,4 +1,5 @@
 import { runProcess } from "./process.ts";
+import { CUSTOM_AGENT_COMMAND_ENV, customAgentCommand, customAgentLabel } from "./custom-agent.ts";
 import type { AgentAdapterOption, AgentModelOption, ReasoningEffort } from "./types.ts";
 import packageJson from "../package.json" with { type: "json" };
 
@@ -191,5 +192,25 @@ export async function discoverAgentAdapters(cwd: string): Promise<AgentAdapterOp
     });
   }
 
+  const customCommand = discoverCustomCommand();
+  if (customCommand) {
+    adapters.push({
+      id: "custom",
+      label: customAgentLabel(),
+      modelDiscovery: "default-only",
+      models: [{ id: "default", label: "Command default", isDefault: true, reasoningEfforts: [] }],
+      note: `Runs ${customCommand[0]} from ${CUSTOM_AGENT_COMMAND_ENV}. The command must keep its own tools read-only; DiffCompass cannot enforce it.`,
+    });
+  }
+
   return adapters;
+}
+
+function discoverCustomCommand(): string[] | undefined {
+  try {
+    const command = customAgentCommand();
+    return command && Bun.which(command[0]!) ? command : undefined;
+  } catch {
+    return undefined;
+  }
 }

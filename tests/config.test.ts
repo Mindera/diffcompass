@@ -74,7 +74,7 @@ test("loads every supported repository default", async () => {
 });
 
 test("accepts the v0.7 standalone adapters", async () => {
-  for (const agent of ["gemini", "copilot"] as const) {
+  for (const agent of ["gemini", "copilot", "custom"] as const) {
     const directory = await repository();
     await writeFile(join(directory, ".diffcompass.json"), JSON.stringify({ agent }));
     expect((await loadRepositoryConfig(directory)).agent).toBe(agent);
