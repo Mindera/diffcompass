@@ -113,8 +113,8 @@ export async function loadRepositoryConfig(repositoryRoot: string): Promise<Repo
   exactKeys(findingPolicy, ["enabled", "categories", "minimumSeverity"], `${path} analysis.findings`);
 
   const agent = value.agent === undefined ? undefined : String(value.agent);
-  if (agent !== undefined && !["codex", "claude", "gemini", "copilot"].includes(agent)) {
-    throw new Error(`${path} agent must be codex, claude, gemini, or copilot.`);
+  if (agent !== undefined && !["codex", "claude", "gemini", "copilot", "custom"].includes(agent)) {
+    throw new Error(`${path} agent must be codex, claude, gemini, copilot, or custom.`);
   }
   const reasoning = value.reasoning === undefined ? undefined : String(value.reasoning);
   if (reasoning !== undefined && !["minimal", "low", "medium", "high", "xhigh", "max", "ultra"].includes(reasoning)) {

@@ -64,7 +64,7 @@ Options:
                        (default for --attached --open on new sessions)
   --no-findings        Skip finding generation for this review session
   --open               Open the review automatically in the default browser
-  --agent ID           Standalone agent: codex, claude, gemini, or copilot
+  --agent ID           Standalone agent: codex, claude, gemini, copilot, or custom
   --model MODEL        Model identifier reported by the selected agent
   --reasoning EFFORT   minimal, low, medium, high, xhigh, max, or ultra
   --caller-model MODEL Label the attached session and select its local fallback

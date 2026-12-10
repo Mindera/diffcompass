@@ -889,7 +889,7 @@ export interface AgentChangeActivity {
 }
 
 export type ReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
-export type StandaloneAgentAdapterId = "codex" | "claude" | "gemini" | "copilot";
+export type StandaloneAgentAdapterId = "codex" | "claude" | "gemini" | "copilot" | "custom";
 
 export interface AgentModelOption {
   id: string;

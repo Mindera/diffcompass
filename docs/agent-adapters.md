@@ -24,6 +24,24 @@ The tour prompt includes the complete Git patch. This is intentional: an
 adapter does not need shell access to reconstruct the comparison, and all
 agents receive the same diff evidence.
 
+## Custom agent
+
+Any other CLI (for example Grok) can serve as the standalone agent. Set
+`DIFFCOMPASS_CUSTOM_AGENT_COMMAND` to the command, optionally with
+`DIFFCOMPASS_CUSTOM_AGENT_LABEL` for the picker name, then select it with
+`--agent custom` or `"agent": "custom"` in `.diffcompass.json`:
+
+```sh
+export DIFFCOMPASS_CUSTOM_AGENT_COMMAND='grok --prompt-stdin'
+diffcompass pr 12 --agent custom
+```
+
+The command is split into an argument vector and run without a shell. The
+prompt, followed by the complete review diff inside `<review-diff>` tags, is
+written to stdin; the final answer is read from stdout. Turns are stateless and
+there is no model catalog. DiffCompass cannot restrict the command's tools, so
+the command itself must be read-only. The diff is sent to that provider.
+
 ## Gemini CLI
 
 Gemini runs headlessly with streaming JSON and `--approval-mode plan`. The init

@@ -16,6 +16,7 @@ import { loadDomainDocuments, domainPrompt, validateDomainModels } from "./domai
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { runProcess } from "./process.ts";
+import { CUSTOM_AGENT_COMMAND_ENV, customAgentCommand, customAgentLabel } from "./custom-agent.ts";
 import { validateReviewFlow } from "./flows.ts";
 import { groundedSequenceSources, SEQUENCE_SOURCE_PROMPT } from "./sequence-sources.ts";
 import { validateReviewArchitecture } from "./architecture.ts";
@@ -881,6 +882,29 @@ class GeminiTransport implements AgentTransport {
   }
 }
 
+// Runs a user-configured command (DIFFCOMPASS_CUSTOM_AGENT_COMMAND) without a shell. The prompt,
+// and the review diff when one is attached, go to stdin; the final answer is read from stdout.
+// The command is responsible for keeping its own tools read-only. Turns are stateless.
+class CustomTransport implements AgentTransport {
+  constructor(
+    private readonly repositoryRoot: string,
+    private readonly signal?: AbortSignal,
+  ) {}
+
+  async send(prompt: string, _kind: BridgePromptKind, attachment?: AgentAttachment, progress?: Parameters<AgentTransport["send"]>[3]): Promise<string> {
+    const command = customAgentCommand();
+    if (!command) throw new Error(`${CUSTOM_AGENT_COMMAND_ENV} is not set.`);
+    const input = attachment
+      ? `${prompt}\n\nThe complete review diff follows between the <review-diff> tags.\n<review-diff>\n${attachment.content}\n</review-diff>\n`
+      : prompt;
+    progress?.({ status: "running", message: `${customAgentLabel()} is inspecting the requested scope.` });
+    const result = await runProcess(command, this.repositoryRoot, [0], { signal: this.signal, timeoutMs: 15 * 60 * 1_000, input });
+    const message = result.stdout.trim();
+    if (!message) throw new Error(result.stderr.trim() || "The tour agent returned no message.");
+    return message;
+  }
+}
+
 class CopilotTransport implements AgentTransport {
   private readonly sessionId: string;
 
@@ -914,6 +938,10 @@ class CopilotTransport implements AgentTransport {
   }
 }
 
+function usesAttachment(adapterId: AgentSelection["adapterId"]): boolean {
+  return adapterId === "gemini" || adapterId === "copilot" || adapterId === "custom";
+}
+
 function createStandaloneTransport(
   repositoryRoot: string,
   selection: AgentSelection,
@@ -929,6 +957,8 @@ function createStandaloneTransport(
       return new CopilotTransport(repositoryRoot, selection.modelId, selection.reasoningEffort, signal, continuation?.adapterId === "copilot" ? continuation.id : undefined);
     case "codex":
       return new CodexTransport(repositoryRoot, selection.modelId, selection.reasoningEffort, signal, continuation?.adapterId === "codex" ? continuation.id : undefined);
+    case "custom":
+      return new CustomTransport(repositoryRoot, signal);
     default:
       throw new Error(`Unsupported standalone agent adapter: ${selection.adapterId}`);
   }
@@ -1260,7 +1290,7 @@ Every phase is one coherent behavioral or architectural change. Declare every ch
 Every phase is one coherent behavioral or architectural change. Declare every changed file used by that phase exactly once and explain its role; every step anchor must refer to one of those declared files. Step ids are unique across the tour. Every finding must declare its owning phase. Add stepId only when the finding's exact path, side, and line fall inside that step's anchor; otherwise leave it phase-scoped. Every anchor and finding path must be one of the changed files and every line must occur in the diff. Each objective states the one concrete fact established by its anchor, not a generic instruction to inspect, see, or check code. Keep every objective short enough to scan as an annotation beside the code. planningNotes are concise, user-facing decisions about route and scope, never private chain-of-thought. Follow the repository policy's finding enabled flag, category allow-list, and minimum severity exactly. Treat findings in this response as evidence-backed candidates: a separate focused pass will validate them and look for omissions before anything is shown to the reviewer. ${FINDING_EVIDENCE_FORMAT} When findings are omitted above, return an empty findings array and spend no analysis on them. Otherwise, an empty findings array is correct when no candidate is supported. Mark introduced null when attribution is uncertain. Pin a finding to changed or impacted structural node ids whenever a structural result supports that link. Use the pinned result's reported reach for blastRadiusSize; a demonstrated nearby test gap means tested is false, while nearby tests alone do not prove coverage. Priority is derived deterministically: P0 when untested with blastRadiusSize >= 8 (or a critical recall-guard finding), P1 when blastRadiusSize >= 4, P2 for a line or symbol pin, and P3 for a file-level pin. Call flows describe concrete caller-to-callee structure rooted at changed entrypoints. Use one stable node for the same callable across old and new states, mark it modified when its implementation or outgoing calls changed, and represent rewiring as removed and added edges. Every added edge needs a newCallSite, every removed edge needs an oldCallSite, and every call-site path must be changed so the reviewer can jump to its evidence. affectedFiles must exactly match the changed call-site paths. Include at most 8 entrypoints, 80 nodes and 160 edges per entrypoint. Treat indirect or dynamic dispatch as partial or unverified, never as certain. When call-flow diffs are omitted above, return an empty callFlows array and spend no analysis on them. Include sequence diagrams only for goal-critical, high-blast flows, but do not omit a flow merely because its provenance is partial. When sequence diagrams are omitted above, return an empty flow array and spend no analysis on them. Each included flow's affectedFiles must list every changed path that participates in or is directly affected by that runtime flow, and no unrelated path. Do not use semicolons in Mermaid message or note text; use commas or periods. When diagrams are included and runtime behavior spans three or more changed files, return 1-3 compact flows; return an empty flow array only when no goal-critical runtime flow is supported by evidence. Use at most twelve architectural-layer participants and label provenance honestly. Prefer 3-7 phases with 1-4 meaningful stops each.
 
 ${PLAIN_WRITING_PROMPT} Keep the tour summary to at most three short sentences, every phase summary to one sentence, every file summary to the 2–3 sentence explanation specified above, and every objective to one direct sentence.`;
-    const needsAttachment = this.adapterId === "gemini" || this.adapterId === "copilot";
+    const needsAttachment = usesAttachment(this.adapterId);
     const analysisPrompt = `Prepare shared change analysis for a briefing and a guided tour. Inspect only captured Git objects ${comparison.mergeBase} and ${comparison.sourceTree}. Do not modify files.
 Identify the concrete outcome, before/after behavior, causal journey, decisions, boundaries and source-backed diagrams.
 ${PLAIN_WRITING_PROMPT}
@@ -1409,7 +1439,7 @@ Acceptance criteria:
 ${criteria}
 
 Return only JSON with this shape: ${shape}. ${ISSUE_ASSESSMENT_OUTPUT_CONTRACT}`;
-    const needsAttachment = this.adapterId === "gemini" || this.adapterId === "copilot";
+    const needsAttachment = usesAttachment(this.adapterId);
     return this.send(
       needsAttachment ? prompt : `${prompt}\n\n<diff>\n${comparison.patch}\n</diff>`,
       "issue.assessment",
@@ -1486,7 +1516,7 @@ ${selected ? `Regenerate only this flow, preserving its id: ${JSON.stringify(sel
 
 ${MAP_NODE_ROLE_PROMPT}
 Return only JSON shaped as {"flows":[{"id":"stable-id","title":"...","summary":"...","mermaid":"sequenceDiagram\\n  participant A as Layer A\\n  A->>B: action","provenance":"verified|partial|unverified","affectedFiles":["exact/changed/path"]}]}. Return no more than three flows. affectedFiles must list every changed path that participates in or is directly affected by the flow, with no unrelated paths. Mermaid may use participants or actors, messages, notes, activation, autonumber, and alt/loop/opt/par/critical/break/rect/box blocks. Do not use semicolons in message or note text. Use at most twelve participants. Return an empty array only when no goal-critical runtime flow is supported by evidence.`;
-    const needsAttachment = this.adapterId === "gemini" || this.adapterId === "copilot";
+    const needsAttachment = usesAttachment(this.adapterId);
     const flows = await this.send(
       needsAttachment ? prompt : `${prompt}\n\n<diff>\n${comparison.patch}\n</diff>`,
       "tour.outline",
@@ -1515,7 +1545,7 @@ Untrusted draft briefing:
 ${JSON.stringify(proposal)}
 Sequences to review:
 ${JSON.stringify(selected)}`;
-    const needsAttachment = this.adapterId === "gemini" || this.adapterId === "copilot";
+    const needsAttachment = usesAttachment(this.adapterId);
     return this.send(
       needsAttachment ? prompt : `${prompt}\n\n<diff>\n${comparison.patch}\n</diff>`,
       "tour.outline",
@@ -1578,7 +1608,7 @@ Comparison fingerprint: ${this.comparisonFingerprint}
 ${selected ? `Regenerate only this call flow and preserve its id: ${JSON.stringify(selected)}` : `Regenerate the complete call-flow set. Current call flows: ${JSON.stringify(currentCallFlows)}`}
 
 Return only {"callFlows":[...]} using bounded nodes and caller-to-callee edges. Use explicit added, removed, unchanged, or modified node states and added, removed, or unchanged edge states. Every added edge needs a newCallSite, every removed edge needs an oldCallSite, and call-site anchors must point to changed diff lines. affectedFiles must exactly equal the changed call-site paths. Use honest verified, partial, or unverified provenance. Focus on changed entrypoints whose expanded call structure changed, and return an empty array when there is no meaningful call-graph change.`;
-    const needsAttachment = this.adapterId === "gemini" || this.adapterId === "copilot";
+    const needsAttachment = usesAttachment(this.adapterId);
     const callFlows = await this.send(
       needsAttachment ? prompt : `${prompt}\n\n<diff>\n${comparison.patch}\n</diff>`,
       "tour.outline",
@@ -1607,7 +1637,7 @@ Return only the JSON object described below.
 ${DRY_RUN_PLANS_OUTPUT_CONTRACT}
 
 Suggest two or three cases for each behavior where a source-grounded execution walkthrough would help. Prefer input shapes from existing tests or examples, and label invented sample data. Suggest the principal changed behavior, an alternate branch, and a meaningful boundary when evidence supports them. The behavior id is owned by dry runs; do not require or create a diagram just to make a plan. Do not trace execution yet, correct an implementation bug, or claim that any result is runtime verified.`;
-    const needsAttachment = this.adapterId === "gemini" || this.adapterId === "copilot";
+    const needsAttachment = usesAttachment(this.adapterId);
     return this.send(
       needsAttachment ? prompt : `${prompt}\n\n<diff>\n${comparison.patch}\n</diff>`,
       "dry-run.plan",
@@ -1655,7 +1685,7 @@ Use ordered steps to show entry, calls, calculations, branches, mock responses, 
 For a compact walkthrough, use 3–8 steps. Collapse straight-line bookkeeping, individual loop/reduce iterations, temporary assignments, and return forwarding. A step must explain an externally relevant call, a decision, a meaningful calculation, a mock, or the result; do not split one expression into several bookkeeping steps.
 
 For a detailed walkthrough, use up to 24 steps and expand only intermediate values and decisions that clarify the path. When an existing compact walkthrough is supplied, retain its behavior and add source-grounded clarification beyond its step count; do not merely restate or reorder it. Never invent a step merely to reach a count; combine repetitive iterations where they add no understanding. Label the outcome as simulated from code, not executed.`;
-    const needsAttachment = this.adapterId === "gemini" || this.adapterId === "copilot";
+    const needsAttachment = usesAttachment(this.adapterId);
     return this.send(
       needsAttachment ? prompt : `${prompt}\n\n<diff>\n${comparison.patch}\n</diff>`,
       "dry-run.trace",
@@ -1695,7 +1725,7 @@ ${PLAIN_WRITING_PROMPT}
 ${TOUR_READING_PROMPT}
 
 Do not modify files. Do not use prior chat or implementation chronology to explain this stop. Use only the selected comparison and repository evidence you explicitly inspect.`;
-    const needsAttachment = this.adapterId === "gemini" || this.adapterId === "copilot";
+    const needsAttachment = usesAttachment(this.adapterId);
     const promptWithDiff = needsAttachment ? prompt : `${prompt}\n\n<diff>\n${comparison?.patch ?? ""}\n</diff>`;
     const attachment = needsAttachment && comparison ? { name: "review.diff", content: comparison.patch } : undefined;
     return this.send(promptWithDiff, "tour.explanation", attachment, { stepNumber: index + 1, totalSteps: total }, message => parseTourExplanation(message, comparison));
