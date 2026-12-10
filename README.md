@@ -164,7 +164,7 @@ can verify a downloaded script before running it.
 | --- | --- |
 | Git | Every review. |
 | [GitHub CLI (`gh`)](https://cli.github.com/) | Optional. Needed only to review GitHub pull requests. |
-| Codex, Claude Code, Gemini CLI or GitHub Copilot CLI | Agent-led reviews: install and sign in to one of them. |
+| Codex, Claude Code, Gemini CLI or GitHub Copilot CLI | Agent-led reviews: install and sign in to one of them. Any other agent CLI can run tours through the [custom adapter](docs/agent-adapters.md#custom-agent). |
 
 ### Install with your agent
 
