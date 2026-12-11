@@ -1,4 +1,5 @@
 import { getSingletonHighlighter, type BuiltinLanguage, type BuiltinTheme, type ThemeRegistration } from "shiki";
+import { basename, extname } from "node:path/posix";
 
 export interface HighlightToken {
   content: string;
@@ -11,6 +12,7 @@ export interface HighlightGroup {
   id: string;
   path: string;
   lines: string[];
+  scriptLanguage?: ScriptLanguage;
 }
 
 const LANGUAGES: BuiltinLanguage[] = [
@@ -98,11 +100,29 @@ export function knownLanguageForPath(path: string): BuiltinLanguage | undefined 
   if (basename === "dockerfile" || basename.startsWith("dockerfile.")) return "dockerfile";
   if (basename === "makefile" || basename.startsWith("makefile.")) return "make";
   const extension = basename.includes(".") ? basename.split(".").at(-1)! : "";
-  return EXTENSIONS[extension];
+  return Object.hasOwn(EXTENSIONS, extension) ? EXTENSIONS[extension] : undefined;
 }
 
-export function languageForPath(path: string): BuiltinLanguage {
-  return knownLanguageForPath(path) ?? "markdown";
+export function canUseShebang(path: string): boolean {
+  return !extname(path) && !knownLanguageForPath(path);
+}
+
+type ScriptLanguage = "javascript" | "python" | "ruby" | "shellscript";
+
+/** Accept a full source or its actual first line. Arguments never select the grammar. */
+export function shebangLanguage(source: string): ScriptLanguage | undefined {
+  const match = /^\uFEFF?#![ \t]*(\S+)(?:[ \t]+(?:-S[ \t]+)?(\S+))?/.exec(source);
+  if (!match) return;
+  const executable = basename(match[1]!);
+  const interpreter = executable === "env" ? basename(match[2] ?? "") : executable;
+  if (interpreter === "node" || interpreter === "nodejs") return "javascript";
+  if (/^python(?:\d+(?:\.\d+)*)?$/.test(interpreter)) return "python";
+  if (interpreter === "ruby") return "ruby";
+  if (["sh", "bash", "dash", "ksh", "zsh"].includes(interpreter)) return "shellscript";
+}
+
+export function languageForPath(path: string, scriptLanguage?: ScriptLanguage): BuiltinLanguage {
+  return knownLanguageForPath(path) ?? scriptLanguage ?? "markdown";
 }
 
 function colorClass(color: string | undefined): string {
@@ -114,7 +134,7 @@ export async function highlightGroups(groups: HighlightGroup[], theme: SyntaxThe
   const themes = THEME_PAIRS[theme];
   return groups.map((group) => {
     const lines = instance.codeToTokensWithThemes(group.lines.join("\n"), {
-      lang: languageForPath(group.path),
+      lang: languageForPath(group.path, group.scriptLanguage),
       themes,
     });
     return {

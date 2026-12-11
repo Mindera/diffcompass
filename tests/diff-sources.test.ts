@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile, rename, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile, rename, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadComparison } from "../src/git.ts";
@@ -7,6 +7,7 @@ import { runProcess } from "../src/process.ts";
 import { diffSourceIdentity, diffSourceManifest, loadDiffSource, MAX_SOURCE_BYTES } from "../src/diff-sources.ts";
 import { createRequestHandler } from "../src/server.ts";
 import { ReviewSession } from "../src/session.ts";
+import { highlightGroups } from "../src/highlight.ts";
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
@@ -45,6 +46,58 @@ test("captured source API is immutable, including working-tree comparisons, rena
   await expect(loadDiffSource(comparison, "stale", "main.py")).rejects.toMatchObject({ status: 409 });
   await expect(loadDiffSource(comparison, manifest.comparisonId, "../secret")).rejects.toMatchObject({ status: 404 });
   expect(diffSourceIdentity({ ...comparison, sourceTree: "a".repeat(40) })).not.toBe(manifest.comparisonId);
+});
+
+test("Monaco and Shiki identify extensionless files from the reviewed revision, even outside the visible hunk", async () => {
+  const { root, git } = await fixture();
+  await mkdir(join(root, "bin"));
+  await git("config", "grep.column", "true");
+  const nodeHeader = "#!/usr/bin/env node\n";
+  const imports = 'import { readFile } from "node:fs/promises";';
+  const preamble = nodeHeader + "// unchanged\n".repeat(12);
+  await writeFile(join(root, "bin/partial"), preamble + "run();\n");
+  const large = nodeHeader + "// large script\n".repeat(Math.ceil(MAX_SOURCE_BYTES / 15));
+  await writeFile(join(root, "bin/large"), large + "run();\n");
+  await writeFile(join(root, "bin/removed"), "#!/usr/bin/python3\nprint('done')\n");
+  await writeFile(join(root, "bin/switch"), "#!/bin/sh\necho before\n");
+  await git("add", "."); await git("commit", "-qm", "Script baselines");
+  await writeFile(join(root, "bin/orch"), nodeHeader + imports + "\n", { mode: 0o755 });
+  await writeFile(join(root, "bin/partial"), preamble + imports + "\n");
+  await writeFile(join(root, "bin/large"), large + imports + "\n");
+  await rm(join(root, "bin/removed"));
+  await writeFile(join(root, "bin/switch"), nodeHeader + imports + "\n");
+  await writeFile(join(root, "bin/plain"), "Instructions\n#!/usr/bin/env node\n");
+  const session = await ReviewSession.create(root, "HEAD", { agentAdapters: [], diffPreferenceDirectory: root });
+  try {
+    const comparison = session.comparison, id = diffSourceIdentity(comparison);
+    expect(comparison.files.find(file => file.path === "bin/partial")!.hunks[0]!.newStart).toBeGreaterThan(1);
+    await writeFile(join(root, "bin/partial"), "#!/bin/sh\necho workspace\n");
+    for (const [name, language, oldLanguage] of [
+      ["orch", "javascript", "javascript"], ["partial", "javascript", "javascript"],
+      ["removed", "python", "python"], ["switch", "javascript", "shell"], ["plain", "plaintext", "plaintext"],
+    ] as const) {
+      expect(await loadDiffSource(comparison, id, "bin/" + name)).toMatchObject({ available: true, language, oldLanguage });
+    }
+    const examples = [
+      { path: "bin/orch", source: "new", lines: [imports], reference: "app.js" },
+      { path: "bin/partial", source: "new", lines: [imports], reference: "app.js" },
+      { path: "bin/large", source: "new", lines: [imports], reference: "app.js" },
+      { path: "bin/removed", source: "old", lines: ["print('done')"], reference: "app.py" },
+      { path: "bin/switch", source: "old", lines: ["echo before"], reference: "app.sh" },
+      { path: "bin/switch", source: "new", lines: [imports], reference: "app.js" },
+      { path: "bin/plain", source: "new", lines: ["#!/usr/bin/env node", imports], reference: "notes.md" },
+      { path: "bin/other", source: "file", lines: [nodeHeader.trimEnd(), imports], reference: "app.js" },
+    ];
+    const groups = examples.map(({ path, source, lines }, i) => ({ id: String(i), path, source, lines }));
+    const handler = createRequestHandler(session, root);
+    const response = await handler(new Request("http://127.0.0.1/api/highlight", {
+      method: "POST", headers: { "content-type": "application/json", origin: "http://127.0.0.1", "x-diffcompass-token": session.browserToken },
+      body: JSON.stringify({ groups }),
+    }));
+    expect(response.status).toBe(200);
+    const expected = await highlightGroups(examples.map(({ reference, lines }, i) => ({ id: String(i), path: reference, lines })));
+    expect((await response.json()).groups).toEqual(expected);
+  } finally { await session.dispose(); }
 });
 
 test("unavailable files are isolated; bounded, literal, UTF-8 regular blob loading fails closed", async () => {

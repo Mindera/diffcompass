@@ -1,11 +1,27 @@
 import { expect, test } from "bun:test";
-import { highlightGroups, languageForPath } from "../src/highlight.ts";
+import { canUseShebang, highlightGroups, languageForPath, shebangLanguage } from "../src/highlight.ts";
 
 test("detects common repository languages and falls back without loading remote assets", () => {
   expect(languageForPath("shared/src/App.kt")).toBe("kotlin");
   expect(languageForPath("ios/App.swift")).toBe("swift");
   expect(languageForPath("Dockerfile.debug")).toBe("dockerfile");
   expect(languageForPath("unknown.extension")).toBe("markdown");
+});
+
+test("only the interpreter on the first line identifies an extensionless script", () => {
+  expect(canUseShebang("tools.v2/bin/orch")).toBe(true);
+  for (const path of ["tools/main.ts", "notes.txt", "Dockerfile", "Makefile.debug"]) {
+    expect(canUseShebang(path)).toBe(false);
+  }
+  expect(shebangLanguage("#!/usr/bin/env node\nimport fs from 'node:fs';")).toBe("javascript");
+  expect(shebangLanguage("#! /opt/local/bin/node --no-warnings")).toBe("javascript");
+  expect(shebangLanguage("\uFEFF#!/usr/bin/env -S node --no-warnings\r\n")).toBe("javascript");
+  expect(shebangLanguage("#!/usr/bin/python3.12 -u")).toBe("python");
+  expect(shebangLanguage("#!/usr/bin/env ruby")).toBe("ruby");
+  expect(shebangLanguage("#!/bin/sh # invoke node later")).toBe("shellscript");
+  for (const text of ["", "plain text\n#!/usr/bin/env node", "#!\nnode", "#!/usr/bin/env node-helper", "#!/bin/echo node"]) {
+    expect(shebangLanguage(text)).toBeUndefined();
+  }
 });
 
 test("returns escaped-by-construction token data with both local themes", async () => {

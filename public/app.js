@@ -2016,32 +2016,46 @@ function syntaxTokenHtml(token, contentHtml = escapeHtml(token.content)) {
 
 async function highlightRenderedCode() {
   const requestId = ++state.highlightRequestId;
+  const targets = new Map();
+  let visibleLines = 0;
   const groups = [...elements.diff.querySelectorAll(".diff-file")].flatMap((section, fileIndex) =>
     [...section.querySelectorAll(":scope .hunk")].flatMap((hunk, hunkIndex) => {
-      // A hidden gap between hunks may contain syntax that closes a multiline
-      // comment or string. Never carry tokenizer state across that gap. In
-      // split view the old and new files are independent sources as well.
-      const segments = hunk.classList.contains("split-layout")
-        ? ["old", "new"].map((side) => [...hunk.querySelectorAll(`.split-side[data-side="${side}"] .line-code`)])
-        : [[...hunk.querySelectorAll(".line-code")]];
-      return segments.flatMap((nodes, segmentIndex) => {
-        if (nodes.length === 0) return [];
-        const id = `diff-${fileIndex}-${hunkIndex}-${segmentIndex}`;
-        nodes.forEach((node) => { node.dataset.highlightGroup = id; });
-        return [{ id, path: section.dataset.path, lines: nodes.map((node) => node.textContent ?? "") }];
+      // Each revision needs its own grammar and multiline context. Unified
+      // context rows feed both tokenizers, but the After side paints them.
+      return ["old", "new"].flatMap((side) => {
+        const selector = hunk.classList.contains("split-layout")
+          ? `.split-side[data-side="${side}"][data-line]:not([data-line=""])`
+          : `.diff-row[data-${side}-line]:not([data-${side}-line=""])`;
+        const rows = [...hunk.querySelectorAll(selector)];
+        const nodes = rows.map(row => row.dataset.side === side ? row.querySelector(".line-code") : null);
+        const painted = nodes.filter(Boolean).length;
+        if (!painted) return [];
+        visibleLines += painted;
+        const id = `diff-${fileIndex}-${hunkIndex}-${side}`;
+        targets.set(id, nodes);
+        return [{ id, path: section.dataset.path, lines: rows.map(row => row.dataset.content), source: state.proposalPreview ? undefined : side }];
       });
     })
   );
   const source = elements.diff.querySelector(".source-file .source-code");
   if (source) {
     const lines = (source.textContent ?? "").split("\n");
+    visibleLines += lines.length;
     source.dataset.highlightGroup = "source";
-    groups.push({ id: "source", path: source.closest(".source-file")?.dataset.path ?? "source.txt", lines });
+    groups.push({ id: "source", path: source.closest(".source-file")?.dataset.path ?? "source.txt", lines, source: "file" });
   }
-  if (groups.length === 0 || groups.reduce((sum, group) => sum + group.lines.length, 0) > 12_000) return;
+  if (groups.length === 0 || visibleLines > 12_000) return;
   try {
-    const batches = [];
-    for (let index = 0; index < groups.length; index += 200) batches.push(groups.slice(index, index + 200));
+    const batches = [[]];
+    let batchLines = 0;
+    for (const group of groups) {
+      if (batches.at(-1).length === 200 || batchLines + group.lines.length > 12_000) {
+        batches.push([]);
+        batchLines = 0;
+      }
+      batches.at(-1).push(group);
+      batchLines += group.lines.length;
+    }
     const results = await Promise.all(batches.map((batch) => api("/api/highlight", {
       method: "POST",
       body: JSON.stringify({ groups: batch, theme: state.syntaxTheme }),
@@ -2053,7 +2067,7 @@ async function highlightRenderedCode() {
         if (target) target.innerHTML = sourceCodeLines(group.lines.map((line) => line.map((token) => syntaxTokenHtml(token)).join("")), Number(target.dataset.selectedLine));
         continue;
       }
-      const nodes = [...elements.diff.querySelectorAll(`.line-code[data-highlight-group="${CSS.escape(group.id)}"]`)];
+      const nodes = targets.get(group.id) ?? [];
       group.lines.forEach((line, index) => { if (nodes[index]) nodes[index].innerHTML = diffCodeHtml(nodes[index].closest(".diff-row").dataset.content, nodes[index].dataset.whitespaceOnly === "true", line, JSON.parse(nodes[index].dataset.inlineRanges || "[]")); });
     }
   } catch {

@@ -46,8 +46,8 @@ import { ProcessError } from "./process.ts";
 import { ReviewError } from "./errors.ts";
 import { exportReview, htmlHighlightGroups, type ExportFormat } from "./export.ts";
 import { loadRepositoryFile } from "./git.ts";
-import { diffSourceIdentity, diffSourceManifest, loadBriefingFile, loadDiffSource } from "./diff-sources.ts";
-import { highlightGroups, SYNTAX_THEMES, type HighlightGroup, type SyntaxTheme } from "./highlight.ts";
+import { diffScriptLanguage, diffSourceIdentity, diffSourceManifest, loadBriefingFile, loadDiffSource } from "./diff-sources.ts";
+import { canUseShebang, highlightGroups, shebangLanguage, SYNTAX_THEMES, type HighlightGroup, type SyntaxTheme } from "./highlight.ts";
 import { resolveSymbolPeek } from "./symbol-peek.ts";
 import { ReviewSession } from "./session.ts";
 import { deleteReviewSession, listReviewSessions, resolveReviewSession, reviewSessionDirectory, updateReviewSessionMetadata } from "./session-library.ts";
@@ -446,10 +446,10 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
         let totalLines = 0;
         let totalCharacters = 0;
         const ids = new Set<string>();
-        const groups = input.groups.map((candidate): HighlightGroup => {
+        const groups = input.groups.map((candidate): HighlightGroup & { source?: "old" | "new" | "file" } => {
           if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) throw new HttpError(422, "Each highlight group must be an object.");
           const value = candidate as Record<string, unknown>;
-          exactKeys(value, ["id", "path", "lines"]);
+          exactKeys(value, ["id", "path", "lines", "source"]);
           const id = requiredString(value.id, "id", 128);
           const path = requiredString(value.path, "path", 4_096);
           if (ids.has(id)) throw new HttpError(422, "Highlight group ids must be unique.");
@@ -459,9 +459,23 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
           }
           totalLines += value.lines.length;
           totalCharacters += value.lines.reduce((sum, line) => sum + String(line).length, 0);
-          return { id, path, lines: value.lines as string[] };
+          const source = value.source === undefined ? undefined : enumValue(value.source, "source", ["old", "new", "file"]);
+          return { id, path, lines: value.lines as string[], source };
         });
         if (totalLines > 12_000 || totalCharacters > 2_000_000) throw new HttpError(413, "The highlight request is too large.");
+        const comparison = session.comparison;
+        const files = new Map(comparison.files.map(file => [file.path, file]));
+        for (const group of groups) {
+          if (group.source === "file" && canUseShebang(group.path)) {
+            group.scriptLanguage = shebangLanguage(group.lines[0] ?? "");
+          } else if (group.source === "old" || group.source === "new") {
+            const file = files.get(group.path);
+            if (file) {
+              group.path = (group.source === "old" ? file.oldPath : file.newPath) ?? group.path;
+              group.scriptLanguage = await diffScriptLanguage(comparison, file, group.source);
+            }
+          }
+        }
         return json({ groups: await highlightGroups(groups, syntaxTheme) });
       }
       if (request.method === "GET" && url.pathname === "/api/diff") {

@@ -33,7 +33,7 @@ test("added files render only the new side while modified files keep split layou
   render([{ ...file, path: "ordinary.ts" }]);
   expect(state.proposalPreview).toBe(false);
   expect(state.proposalActivityId).toBeNull();
-  expect(app).toContain('const segments = hunk.classList.contains("split-layout")');
+  expect(app).toContain('hunk.classList.contains("split-layout")');
 });
 
 test("pending suggestion mode is explicit and rerenders retain only its exact diff", () => {

@@ -327,6 +327,7 @@ async function loadFile({ expand = true } = {}) {
   return true;
 }
 function createFileView(fileDetail, selectedFile) {
+const languageForSide = side => side === "old" ? selectedFile.oldLanguage ?? selectedFile.language : selectedFile.language;
 const $ = id => (fileDetail.dataset.control === id ? fileDetail : fileDetail.querySelector(`[data-control="${id}"]`)) || document.getElementById(id);
 let currentAnchor = null, activeSide = "new", currentSelectionIsQuote = false;
 let currentSourceRange = null, deletedSelection = null, selectionError = "";
@@ -700,8 +701,8 @@ function mobileSelection(anchor = currentAnchor, range = currentSourceRange, quo
   // Monaco 0.55 registers these as Action2 commands rather than IEditorAction
   // objects. getAction() can be null even when its native context menu offers
   // them. The bundled TS/JS provider is configured through this public API.
-  const languageDefaults = selectedFile.language === "typescript" ? monaco.languages.typescript.typescriptDefaults
-    : selectedFile.language === "javascript" ? monaco.languages.typescript.javascriptDefaults : null;
+  const languageDefaults = model.getLanguageId() === "typescript" ? monaco.languages.typescript.typescriptDefaults
+    : model.getLanguageId() === "javascript" ? monaco.languages.typescript.javascriptDefaults : null;
   const bundledDefinitions = Boolean(languageDefaults?.modeConfiguration.definitions);
   const valid = () => !fileToolsDisposed && editor.getModel() === model && model.getVersionId() === version && host.acceptComparison(session);
   const restore = () => {
@@ -1292,7 +1293,7 @@ $("source").onclick = () => {
   $("source-pane").hidden = false;
   $("source-title").textContent = `${selectedFile.path} · ${sourceSide === "old" ? "Before" : "After"} source`;
   sourceEditor?.dispose(); sourceModel?.dispose();
-  sourceModel = monaco.editor.createModel(selectedFile[sourceSide], selectedFile.language);
+  sourceModel = monaco.editor.createModel(selectedFile[sourceSide], languageForSide(sourceSide));
   // Monaco 0.55.1's word highlighter leaves its 50ms Delayer rejection
   // unhandled when a transient editor is disposed immediately after selecting
   // a line. This read-only inspector needs folding/navigation, not background
@@ -1435,7 +1436,7 @@ diff.onDidDispose(installPenScroll({
   },
 }));
 
-editorModels = ["old", "new"].map(side => monaco.editor.createModel(selectedFile[side], selectedFile.language, monaco.Uri.parse(`inmemory://review/${sourceComparisonId || "fixture"}/${side}/${encodeURIComponent(selectedFile.path)}`)));
+editorModels = ["old", "new"].map(side => monaco.editor.createModel(selectedFile[side], languageForSide(side), monaco.Uri.parse(`inmemory://review/${sourceComparisonId || "fixture"}/${side}/${encodeURIComponent(selectedFile.path)}`)));
 // Own the public diff view model so pending worker calculations are cancelled
 // synchronously before their source models are released during lazy eviction.
 const diffModel = diff.createViewModel({ original: editorModels[0], modified: editorModels[1] });
