@@ -1573,13 +1573,12 @@ test("the baseline diff renderer retains selectable syntax palettes", async () =
   expect(styles).toContain(':root[data-syntax-theme="catppuccin-mocha"] {');
 });
 
-test("syntax highlighting resets at hidden hunk gaps and between split sources", async () => {
+test("syntax highlighting resets at hidden hunk gaps and uses each displayed revision in both layouts", async () => {
   const app = await Bun.file(new URL("../public/app.js", import.meta.url)).text();
 
   expect(app).toContain('section.querySelectorAll(":scope .hunk")');
-  expect(app).toContain('["old", "new"].map((side)');
-  expect(app).toContain('hunk.querySelectorAll(`.split-side[data-side="${side}"] .line-code`)');
-  expect(app).toContain("index += 200");
+  expect(app).toContain('`.split-side[data-side="${side}"][data-line]:not([data-line=""])`');
+  expect(app).toContain('`.diff-row[data-${side}-line]:not([data-${side}-line=""])`');
   expect(app).toContain("Promise.all(batches.map");
   expect(app).not.toContain('const nodes = [...section.querySelectorAll(".line-code")]');
 });
