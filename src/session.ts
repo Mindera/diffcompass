@@ -15,7 +15,7 @@ import { validateStructuralBlastRadii } from "./structural-blast-radius.ts";
 import { groundedSequenceSources, sequenceArtifactSources, lookupSequenceDefinition } from "./sequence-sources.ts";
 import { AttachedAgentBridge } from "./bridge.ts";
 import { applyChangePatch, captureWorkingTreeSnapshot, createChangePatch, createProposalWorkspace, loadComparison, loadComparisonBetweenTrees, loadDiffFileWithContext, loadDiffImage, loadDiffText, loadRepositoryFile, removeCheckpointRef, removeProposalWorkspace, writeCheckpointRef, writeProposalFile, type ProposalWorkspace } from "./git.ts";
-import { parseUnifiedDiff } from "./diff.ts";
+import { DIFF_PREFIXES, parseUnifiedDiff } from "./diff.ts";
 import { DEFAULT_REVIEW_POLICY, DEFAULT_REVIEW_PREFERENCES } from "./config.ts";
 import { extractAcceptanceCriteria, findPublishedPullRequestReview, loadPullRequestContext, PullRequestHeadChangedError, publishPullRequestReview as publishGitHubReview, updatePullRequestWorkspace, type GitHubRunner } from "./github.ts";
 import { runProcess } from "./process.ts";
@@ -498,7 +498,7 @@ export class ReviewSession {
     if (tree !== edit.sourceTree) throw new ReviewError("Local source changes are not part of the GitHub PR head. Refresh a clean PR workspace before adding suggestions.");
     // Expanded review context is not necessarily commentable on GitHub. Use
     // the immutable PR diff with GitHub's ordinary three lines of context.
-    const patch = await runProcess(["git", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", "--unified=3", "--inter-hunk-context=0", this.fullComparison.mergeBase, this.pullRequest.headRefOid, "--"], this.fullComparison.repositoryRoot);
+    const patch = await runProcess(["git", "diff", ...DIFF_PREFIXES, "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", "--unified=3", "--inter-hunk-context=0", this.fullComparison.mergeBase, this.pullRequest.headRefOid, "--"], this.fullComparison.repositoryRoot);
     if (!githubSuggestionRangeMatches(parseUnifiedDiff(patch.stdout), edit)) throw new ReviewError("GitHub suggestions must select at most 100 After lines inside one PR diff hunk; expanded context stays local.");
     const normalized = source.new.replaceAll("\r\n", "\n");
     const lines = normalized.split("\n");
