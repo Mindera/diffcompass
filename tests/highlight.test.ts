@@ -5,6 +5,7 @@ test("detects common repository languages and falls back without loading remote 
   expect(languageForPath("shared/src/App.kt")).toBe("kotlin");
   expect(languageForPath("ios/App.swift")).toBe("swift");
   expect(languageForPath("Dockerfile.debug")).toBe("dockerfile");
+  expect(languageForPath("app/views/users/index.html.erb")).toBe("erb");
   expect(languageForPath("unknown.extension")).toBe("markdown");
 });
 
@@ -22,6 +23,21 @@ test("only the interpreter on the first line identifies an extensionless script"
   for (const text of ["", "plain text\n#!/usr/bin/env node", "#!\nnode", "#!/usr/bin/env node-helper", "#!/bin/echo node"]) {
     expect(shebangLanguage(text)).toBeUndefined();
   }
+});
+
+test("highlights both the markup and the embedded Ruby in ERB templates", async () => {
+  const [result] = await highlightGroups([{
+    id: "view",
+    path: "app/views/users/index.html.erb",
+    lines: ["<p><% if user.admin? %>", "  <%= link_to \"Edit\", user %>", "<% end %></p>"],
+  }]);
+  const tokens = result!.lines.flat();
+  const tag = tokens.find((token) => token.content === "p");
+  const keyword = tokens.find((token) => token.content.trim() === "if");
+  const string = tokens.find((token) => token.content.includes("Edit"));
+  expect(tag).toMatchObject({ light: "22863a", dark: "85e89d" });
+  expect(keyword).toMatchObject({ light: "d73a49", dark: "f97583" });
+  expect(string).toMatchObject({ light: "032f62", dark: "9ecbff" });
 });
 
 test("returns escaped-by-construction token data with both local themes", async () => {
