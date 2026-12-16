@@ -21,6 +21,9 @@ function createFile(oldPath: string | null, newPath: string | null): DiffFile {
   };
 }
 
+/** Git configuration such as diff.mnemonicPrefix or diff.noprefix must not change the paths parsed below. */
+export const DIFF_PREFIXES = ["--src-prefix=a/", "--dst-prefix=b/"];
+
 export function parseUnifiedDiff(patch: string): DiffFile[] {
   const files: DiffFile[] = [];
   let file: DiffFile | null = null;
