@@ -15,7 +15,7 @@ Pull request integration is officially supported and tested only with GitHub.
 GitLab, Bitbucket, and other hosting providers have not been tested and are not
 officially supported.
 
-[Briefing](#narrative-briefing) · [Install](#install) · [Update](#update) · [Run](#run) ·
+[Website](https://mindera.github.io/diffcompass/) · [Briefing](#narrative-briefing) · [Install](#install) · [Update](#update) · [Run](#run) ·
 [Feature catalogue](docs/features.md) · [Development](#development)
 
 ![Briefing reader showing the change outcome, section outline, and a focused code diff](docs/images/briefing.png)
