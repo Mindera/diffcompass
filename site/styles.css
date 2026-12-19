@@ -374,6 +374,7 @@ code, .mono { font-family: var(--mono); }
 .ln.del { background: var(--del-bg); border-left-color: var(--red); }
 .ln.del b { color: var(--red); }
 .ln em[class^="badge"] { margin-left: 10px; vertical-align: 1px; opacity: 0; transition: opacity .4s; }
+.code s, .code u { text-decoration: none; }
 .code k { color: #c792ea; } .code f { color: #82aaff; } .code t { color: #ffcb6b; } .code s { color: #c3e88d; } .code u { color: #f78c6c; } .code c { color: #6b7a90; font-style: italic; }
 
 .layer {
