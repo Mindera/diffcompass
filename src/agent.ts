@@ -836,6 +836,7 @@ class ClaudeTransport implements AgentTransport {
       this.writable ? "acceptEdits" : "plan",
       "--tools",
       this.writable ? "Read,Glob,Grep,Edit,Write,Bash" : "Read,Glob,Grep",
+      "--setting-sources", "user",
       ...(this.writable ? ["--allowedTools", "Edit,Write,Bash", "--safe-mode"] : []),
       ...(this.model && this.model !== "default" ? ["--model", this.model] : []),
       ...(this.reasoning ? ["--effort", this.reasoning] : []),

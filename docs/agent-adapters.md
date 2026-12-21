@@ -19,6 +19,8 @@ Every standalone adapter must satisfy the following contract:
    and say so in the picker.
 7. Fail closed on malformed output, unavailable requested models or reasoning
    levels, empty answers, and mismatched persisted continuations.
+8. Never run hooks, MCP servers, or helper commands configured by the reviewed
+   checkout. The branch author controls those files.
 
 The tour prompt includes the complete Git patch. This is intentional: an
 adapter does not need shell access to reconstruct the comparison, and all
@@ -41,6 +43,13 @@ prompt, followed by the complete review diff inside `<review-diff>` tags, is
 written to stdin; the final answer is read from stdout. Turns are stateless and
 there is no model catalog. DiffCompass cannot restrict the command's tools, so
 the command itself must be read-only. The diff is sent to that provider.
+
+## Claude Code
+
+Every turn passes `--setting-sources user`, because `--print` otherwise
+[trusts the checkout](https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder).
+Project settings and skills do not load, so keep login settings in user settings.
+Use Claude Code 2.1.314 or later.
 
 ## Gemini CLI
 
