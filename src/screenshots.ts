@@ -3,6 +3,7 @@ import { basename, join } from "node:path";
 import type { ReviewScreenshot } from "./types.ts";
 
 const MAX_SCREENSHOTS = 12;
+export const MAX_VISUAL_IMAGES = 60;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
@@ -28,8 +29,9 @@ export function screenshotAssetPath(stateFile: string, screenshot: ReviewScreens
   return join(screenshotAssetDirectory(stateFile), screenshot.fileName);
 }
 
-export async function importReviewScreenshots(paths: string[], stateFile: string, existing: ReviewScreenshot[] = []): Promise<ReviewScreenshot[]> {
-  if (existing.length + paths.length > MAX_SCREENSHOTS) throw new Error(`A review can contain at most ${MAX_SCREENSHOTS} media files.`);
+export async function importReviewScreenshots(paths: string[], stateFile: string, existing: ReviewScreenshot[] = [], visual = false, expectedVideo?: boolean): Promise<ReviewScreenshot[]> {
+  const limit = visual ? MAX_VISUAL_IMAGES : MAX_SCREENSHOTS;
+  if (existing.length + paths.length > limit) throw new Error(`A review can contain at most ${limit} media files.`);
   if (paths.length === 0) return existing;
   const directory = screenshotAssetDirectory(stateFile);
   await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -39,8 +41,14 @@ export async function importReviewScreenshots(paths: string[], stateFile: string
     for (const source of paths) {
       const metadata = await lstat(source);
       if (!metadata.isFile() || metadata.isSymbolicLink()) throw new Error(`Media must be a regular file: ${source}`);
+      if (metadata.size > MAX_VIDEO_BYTES) throw new Error("Media exceeds 100 MiB.");
       const signature = new Uint8Array(await readFile(source)).slice(0, 16);
       const format = detectRasterImage(signature);
+      if (visual && format) {
+        const video = format.mimeType === "video/mp4";
+        const expected = expectedVideo ?? (copied.length % 2 ? imported.at(-1)?.mimeType === "video/mp4" : undefined);
+        if (expected !== undefined && video !== expected) throw new Error("Match the reference media type. Use two images or two MP4 recordings.");
+      }
       if (!format) throw new Error(`Unsupported media format (use PNG, JPEG, GIF, WebP, or MP4): ${source}`);
       const maximum = format.mimeType === "video/mp4" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
       if (metadata.size <= 0 || metadata.size > maximum) throw new Error(`Media exceeds its size limit (${format.mimeType === "video/mp4" ? "100 MiB" : "15 MiB"}): ${source}`);

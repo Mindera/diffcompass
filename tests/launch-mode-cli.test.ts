@@ -33,7 +33,7 @@ test.skipIf(process.platform === "win32")("real CLI modes control bridge work, b
   }
   async function start(args: string[]) {
     await rm(opened, { force: true });
-    const child = Bun.spawn([process.execPath, cli, "--repo", repository, "--base", "HEAD", "--attached", "--open", ...args], {
+    const child = Bun.spawn([process.execPath, cli, "--repo", repository, ...(args.includes("visual") ? [] : ["--base", "HEAD"]), "--attached", "--open", ...args], {
       cwd: repository, env: { ...process.env, XDG_STATE_HOME: stateRoot, PATH: `${bin}:${process.env.PATH}`, DIFFCOMPASS_TEST_OPENED: opened }, stdout: "ignore", stderr: "ignore",
     });
     children.push(child);
@@ -61,6 +61,14 @@ test.skipIf(process.platform === "win32")("real CLI modes control bridge work, b
     await writeFile(join(repository, "app.ts"), "export const value = 1;\n");
     await runProcess(["git", "add", "."], repository); await runProcess(["git", "commit", "-m", "Initial"], repository);
     await writeFile(join(repository, "app.ts"), "export const value = 2;\n");
+    const visual = await start(["--mode", "visual", "--visual-file", join(import.meta.dir, "../examples/visual/review.json")]);
+    await until(async () => await readFile(opened, "utf8").catch(() => undefined));
+    const snapshot = await visual.api("/api/session");
+    const media = new Map(snapshot.screenshots.map((s: { id: string; mimeType: string }) => [s.id, s.mimeType]));
+    const references = snapshot.visual.cases.map((c: { reference: string }) => media.get(c.reference));
+    expect(references.sort()).toEqual(["image/png", "image/png", "image/png", "video/mp4", "video/mp4", "video/mp4"]);
+    expect((await visual.api("/api/bridge/events", true)).events).toEqual([]);
+    await visual.stop();
     const plain = await start(["--mode", "changes"]);
     await until(async () => await readFile(opened, "utf8").catch(() => undefined));
     expect((await plain.api("/api/session")).outline).toBeUndefined();

@@ -3,16 +3,22 @@ import { ReviewError } from "./errors.ts";
 import type { AgentTransport, AgentTransportReply, BridgePromptKind } from "./agent.ts";
 import type { PersistedReviewSession, ReviewComment, ReviewDecisionIntent } from "./types.ts";
 
+type VisualPromptKind = "visual.correction" | "visual.capture";
+
+function isVisual(kind: BridgePromptEvent["kind"] | undefined): kind is VisualPromptKind {
+  return kind === "visual.correction" || kind === "visual.capture";
+}
+
 export interface BridgePromptEvent {
   sequence: number;
   id: string;
   type: "agent.prompt";
-  kind: BridgePromptKind;
+  kind: BridgePromptKind | VisualPromptKind;
   prompt: string;
   createdAt: string;
 }
 
-export const DEFAULT_FALLBACK_INACTIVITY_MS: Record<BridgePromptEvent["kind"], number> = {
+export const DEFAULT_FALLBACK_INACTIVITY_MS: Record<BridgePromptKind, number> = {
   "tour.outline": 5 * 60 * 1_000,
   "tour.explanation": 90_000,
   "review.question": 90_000,
@@ -114,7 +120,7 @@ export class AttachedAgentBridge implements AgentTransport {
 
   setFallback(
     transport: AgentTransport,
-    inactivityMs?: number | Partial<Record<BridgePromptEvent["kind"], number>>,
+    inactivityMs?: number | Partial<Record<BridgePromptKind, number>>,
   ): void {
     this.fallback = transport;
     this.fallbackFactory = undefined;
@@ -124,7 +130,7 @@ export class AttachedAgentBridge implements AgentTransport {
 
   setFallbackFactory(
     factory: () => AgentTransport,
-    inactivityMs?: number | Partial<Record<BridgePromptEvent["kind"], number>>,
+    inactivityMs?: number | Partial<Record<BridgePromptKind, number>>,
   ): void {
     this.fallbackFactory = factory;
     this.fallback = undefined;
@@ -139,10 +145,10 @@ export class AttachedAgentBridge implements AgentTransport {
   }
 
   private configureFallbackInactivity(
-    inactivityMs?: number | Partial<Record<BridgePromptEvent["kind"], number>>,
+    inactivityMs?: number | Partial<Record<BridgePromptKind, number>>,
   ): void {
     this.fallbackInactivityMs = typeof inactivityMs === "number"
-      ? Object.fromEntries(Object.keys(DEFAULT_FALLBACK_INACTIVITY_MS).map((kind) => [kind, inactivityMs])) as Record<BridgePromptEvent["kind"], number>
+      ? Object.fromEntries(Object.keys(DEFAULT_FALLBACK_INACTIVITY_MS).map((kind) => [kind, inactivityMs])) as Record<BridgePromptKind, number>
       : { ...DEFAULT_FALLBACK_INACTIVITY_MS, ...inactivityMs };
   }
 
@@ -179,7 +185,19 @@ export class AttachedAgentBridge implements AgentTransport {
       progress?.({ status: this.leases.has(restored.event.id) ? "running" : "waiting", message: this.leases.has(restored.event.id) ? "The triggering agent already claimed this prompt." : "Waiting for the triggering agent to claim this prompt." });
       return this.waitForResponse(restored.event, progress, attachment, signal);
     }
-    const id = crypto.randomUUID();
+    return this.enqueue(crypto.randomUUID(), prompt, kind, event => {
+      progress?.({ status: "waiting", message: "Waiting for the triggering agent to claim this prompt." });
+      return this.waitForResponse(event, progress, attachment, signal);
+    });
+  }
+
+  enqueueVisual(id: string, prompt: string, kind: VisualPromptKind) {
+    // Visual requests are durable across restarts and have no in-memory waiter or fallback.
+    return this.enqueue(id, prompt, kind, () => undefined);
+  }
+
+  private async enqueue<T>(id: string, prompt: string, kind: BridgePromptEvent["kind"], published: (event: BridgePromptEvent) => T) {
+    if (this.disposed) throw new ReviewError("The review is closed.");
     const event: BridgePromptEvent = {
       sequence: ++this.sequence,
       id,
@@ -200,8 +218,32 @@ export class AttachedAgentBridge implements AgentTransport {
     if (this.disposed) throw new ReviewError("The review is closed.");
     this.events.push(event);
     this.notify();
-    progress?.({ status: "waiting", message: "Waiting for the triggering agent to claim this prompt." });
-    return this.waitForResponse(event, progress, attachment, signal);
+    return published(event);
+  }
+
+  async withdrawCapture(id: string) {
+    const record = this.promptRecords.get(id);
+    if (record?.event.kind !== "visual.capture" || record.committed) throw new ReviewError("This capture is no longer pending.");
+    const lease = this.leases.get(id);
+    this.promptRecords.delete(id);
+    this.leases.delete(id);
+    const index = this.events.findIndex(event => event.id === id);
+    if (index >= 0) this.events.splice(index, 1);
+    try { await this.persistCheckpoint?.(); }
+    catch (error) {
+      this.promptRecords.set(id, record);
+      if (lease) this.leases.set(id, lease);
+      if (index >= 0) this.events.splice(index, 0, record.event);
+      this.notify();
+      throw error;
+    }
+  }
+
+  validateVisualReply(eventId: string, leaseId: string) {
+    this.requireLease(eventId, leaseId);
+    const record = this.promptRecords.get(eventId);
+    if (!this.leases.has(eventId) || !record || !isVisual(record.event.kind)) throw new ReviewError("Claim the visual request before replying.");
+    return record.response;
   }
 
   private waitForResponse(event: BridgePromptEvent, progress?: PendingPrompt["progress"], attachment?: PendingPrompt["attachment"], signal?: AbortSignal): Promise<AgentTransportReply> {
@@ -246,7 +288,7 @@ export class AttachedAgentBridge implements AgentTransport {
   private armFallback(eventId: string): void {
     const pending = this.pending.get(eventId);
     const record = this.promptRecords.get(eventId);
-    if (!pending || !record || pending.fallbackActive || (!this.fallback && !this.fallbackFactory)) return;
+    if (!pending || !record || isVisual(record.event.kind) || pending.fallbackActive || (!this.fallback && !this.fallbackFactory)) return;
     if (pending.fallbackTimer) clearTimeout(pending.fallbackTimer);
     pending.fallbackTimer = setTimeout(() => void this.continueWithFallback(eventId), this.fallbackInactivityMs[record.event.kind]);
   }
@@ -255,7 +297,7 @@ export class AttachedAgentBridge implements AgentTransport {
     const pending = this.pending.get(eventId);
     const record = this.promptRecords.get(eventId);
     const fallback = this.fallbackFactory?.() ?? this.fallback;
-    if (!pending || pending.fallbackActive || !record || record.response !== undefined || !fallback || this.disposed) return;
+    if (!pending || pending.fallbackActive || !record || isVisual(record.event.kind) || record.response !== undefined || !fallback || this.disposed) return;
     pending.fallbackActive = true;
     if (pending.fallbackTimer) clearTimeout(pending.fallbackTimer);
     pending.fallbackTimer = undefined;
@@ -302,9 +344,11 @@ export class AttachedAgentBridge implements AgentTransport {
     if (!record) throw new ReviewError(`No unanswered bridge event exists with id ${eventId}.`);
     if (!message.trim()) throw new ReviewError("The attached agent response cannot be empty.");
     record.response = message;
+    if (isVisual(record.event.kind)) record.committed = true;
     try {
       await this.persistCheckpoint?.();
     } catch (error) {
+      record.committed = false;
       record.response = undefined;
       throw error;
     }
@@ -405,6 +449,8 @@ export class AttachedAgentBridge implements AgentTransport {
     this.requireLease(eventId, leaseId);
     const index = this.events.findIndex((event) => event.id === eventId);
     if (index < 0) throw new ReviewError(`Bridge event does not exist: ${eventId}`);
+    const visualPending = this.promptRecords.get(eventId);
+    if (!this.disposed && visualPending && isVisual(visualPending.event.kind) && !visualPending.committed) throw new ReviewError("Respond before acknowledging this visual request.");
     if (this.pending.has(eventId)) throw new ReviewError("Answer the prompt before acknowledging it.");
     this.acknowledged.add(eventId);
     const promptRecord = this.promptRecords.get(eventId);
@@ -470,10 +516,10 @@ export class AttachedAgentBridge implements AgentTransport {
     this.listeners.clear();
   }
 
-  async eventsAfter(after: number, waitMs = 0, signal?: AbortSignal, claim = false): Promise<Array<BridgeEvent & { leaseId?: string }>> {
+  async eventsAfter(after: number, waitMs = 0, signal?: AbortSignal, claim = false, accept?: (event: BridgeEvent) => boolean): Promise<Array<BridgeEvent & { leaseId?: string }>> {
     const available = () => {
       const now = Date.now();
-      const events = this.events.filter((event) => (
+      const events = this.events.filter((event) => (!accept || accept(event)) && !(this.disposed && event.type === "agent.prompt" && isVisual(event.kind)) && (
         event.sequence > after || !this.acknowledged.has(event.id)
       ) && (!claim || (this.leases.get(event.id)?.expiresAt ?? 0) <= now));
       if (!claim) return events;

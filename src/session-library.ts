@@ -259,13 +259,13 @@ export async function listReviewSessions(
       sessions.push({
         id,
         path,
-        name: libraryEntry?.name ?? session.name ?? basename(session.repositoryRoot),
+        name: libraryEntry?.name ?? session.name ?? session.visual?.title ?? basename(session.repositoryRoot),
         repositoryRoot: session.repositoryRoot,
         repositoryName: basename(session.repositoryRoot),
         base: session.base,
         status: session.status,
         archived,
-        comments: session.comments.length,
+        comments: session.visual ? session.visual.cases.flatMap(c => c.results).filter(r => r.correction).length : session.comments.length,
         activities: session.activities?.length ?? 0,
         updatedAt: session.updatedAt,
       });

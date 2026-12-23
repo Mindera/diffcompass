@@ -1,13 +1,17 @@
 ---
 name: diffcompass
-description: Launch an attached-agent diff review, briefing, or guided code tour in a local browser. Use when the user wants to review branch changes or a GitHub pull request with the same agent answering questions and receiving line feedback.
+description: Launch an attached-agent visual review, diff review, briefing, or guided code tour in a local browser. Use for UI screenshot and recording comparisons, visual corrections, branch changes, or GitHub pull requests.
 ---
 
 # DiffCompass
 
 Launch the requested review mode with `--attached` so generated content and reviewer questions return to this agent instead of starting a separate model session.
 
-## Launch
+## Visual Review
+
+For a requested UI comparison, follow [the implementing agent workflow](VISUAL.md) through approval or cancellation. Launch with `--mode visual --attached --open` and `--visual-file` or two `--media` paths. Skip the code review mode question. For a local pilot use the specified checkout for launch and all bridge commands. Verify `--visual-file` in its help before starting.
+
+## Launch a code review
 
 1. Resolve the executable:
    - Prefer `diffcompass` from `PATH`; bridge operations use its `bridge` subcommand.
@@ -104,6 +108,8 @@ diffcompass bridge respond --url URL --token-file TOKEN_FILE --event EVENT_ID --
 ```
 
 ### Coordinate concurrent prompts
+
+Handle `visual.capture` and `visual.correction` in the implementing session using [Serve the review](VISUAL.md#serve-the-review). The worker and fallback instructions below apply only to code reviews.
 
 The bridge may return several independently leased prompts in one batch. Act as
 the coordinator rather than processing that batch serially:

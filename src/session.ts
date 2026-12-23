@@ -1,3 +1,6 @@
+import { basename } from "node:path";
+import { unlink } from "node:fs/promises";
+import { captureRequest, importCaptureReply, reservedImages, importVisualReply, loadVisualReview, visualCorrection, type VisualReview } from "./visual.ts";
 import { captureTourEvidence, reconcileTourEvidence, tourCode, tourCoverage } from "./tour-evidence.ts";
 import { explanationFields, reconcileTourNotes } from "./tour-reading.ts";
 import { captureBriefingDiagrams } from "./briefing-diagrams.ts";
@@ -24,7 +27,7 @@ import { tourSteps } from "./tour.ts";
 import type { DiffRenderer, FindingDisposition } from "./types.ts";
 import type { AgentAdapterOption, AgentChangeActivity, AgentChangeFile, AgentRunActivity, AgentSelection, BriefingPreferences, ChatMessage, ComparisonView, DiffFile, DiffRow, DiffViewPreferences, DryRunDetail, DryRunFlowKind, DryRunPlan, DryRunScenario, DryRunTrace, GitComparison, PersistedReviewSession, PullRequestContext, ReasoningEffort, ReviewerTaskContext, ReviewComment, ReviewDecisionIntent, ReviewFlow, ReviewOutcome, ReviewPolicy, ReviewPreferences, ReviewScreenshot, ReviewLaunchMode, ReviewStatus, RevisionSummary, SessionDiffPreferences, SourceCheckpoint, TourOutline } from "./types.ts";
 import { isBriefingSectionOrder, isDiffRenderer } from "./types.ts";
-import { importReviewScreenshots, screenshotAssetPath } from "./screenshots.ts";
+import { importReviewScreenshots, MAX_VISUAL_IMAGES, screenshotAssetPath } from "./screenshots.ts";
 import { revisionSummary } from "./revision.ts";
 import { diffPreferenceStoreDirectory, loadGlobalBriefingPreferences, loadGlobalDiffPreferences, loadGlobalDiffRenderer, restoreGlobalBriefingPreferences, restoreGlobalDiffPreferences, updateGlobalBriefingPreferences, updateGlobalDiffPreferences, updateGlobalDiffRenderer } from "./diff-preferences.ts";
 import { buildNeedsAttention } from "./attention.ts";
@@ -60,6 +63,7 @@ interface AgentDefaults {
   includeFindings?: boolean;
   pullRequest?: PullRequestContext;
   screenshots?: string[];
+  visualFile?: string;
   mediaIncludeChangedImages?: boolean;
   authorIntent?: string;
   launchMode?: ReviewLaunchMode;
@@ -134,6 +138,7 @@ export class ReviewSession {
   readonly browserToken: string;
   readonly preferences: ReviewPreferences;
   readonly reviewPolicy: ReviewPolicy;
+  visual?: VisualReview;
   readonly screenshots: ReviewScreenshot[];
   readonly mediaIncludeChangedImages: boolean;
   readonly authorIntent?: string;
@@ -217,6 +222,7 @@ export class ReviewSession {
       ? { ...configuredReviewPolicy, findings: { ...configuredReviewPolicy.findings, enabled: true } }
       : configuredReviewPolicy;
     this.pullRequest = structuredClone(persisted?.pullRequest ?? defaults.pullRequest);
+    this.visual = persisted?.visual;
     this.screenshots = structuredClone(persisted?.screenshots ?? []);
     this.mediaIncludeChangedImages = defaults.mediaIncludeChangedImages ?? persisted?.mediaIncludeChangedImages ?? false;
     this.authorIntent = persisted?.authorIntent ?? defaults.authorIntent;
@@ -372,6 +378,7 @@ export class ReviewSession {
       screenshots: structuredClone(this.screenshots),
       mediaIncludeChangedImages: this.mediaIncludeChangedImages,
       launchMode: this.launchMode,
+      visual: structuredClone(this.visual),
       authorIntent: this.authorIntent,
       revision: this.revision,
       status: this.status,
@@ -913,12 +920,18 @@ export class ReviewSession {
       ...(defaults.preferences ?? {}),
       ...(globalBriefingPreferences ?? {}),
     };
-    const comparison = await loadComparison(persisted?.repositoryRoot ?? cwd, persisted?.base ?? base, preferences.contextLines);
+    const visual = (defaults.launchMode ?? persisted?.launchMode) === "visual";
+    if (persisted && visual !== !!persisted.visual) throw new ReviewError("Visual and code review sessions cannot be converted on resume.");
+    const root = persisted?.repositoryRoot ?? cwd;
+    const comparison: GitComparison = visual ? {
+      repositoryRoot: root, repositoryName: basename(root), base: "visual", mergeBase: "", head: "",
+      files: [], repositoryFiles: [], patch: "",
+    } : await loadComparison(persisted?.repositoryRoot ?? cwd, persisted?.base ?? base, preferences.contextLines);
     if (persisted && (
       comparison.repositoryRoot !== persisted.repositoryRoot ||
       comparison.base !== persisted.base
     )) throw new ReviewError("The persisted review does not match the requested repository comparison.");
-    const adapters = structuredClone(defaults.agentAdapters ?? await discoverAgentAdapters(comparison.repositoryRoot));
+    const adapters: AgentAdapterOption[] = visual ? [] : structuredClone(defaults.agentAdapters ?? await discoverAgentAdapters(comparison.repositoryRoot));
     const preferenceRepositoryRoot = persisted?.pullRequest?.sourceRepositoryRoot ?? defaults.pullRequest?.sourceRepositoryRoot ?? comparison.repositoryRoot;
     const globalDiffPreferences = await loadGlobalDiffPreferences(preferenceDirectory, preferenceRepositoryRoot, persisted?.diffPreferences);
     const attached = defaults.attached || Boolean(persisted?.bridgeToken);
@@ -950,6 +963,18 @@ export class ReviewSession {
       });
     }
     const session = new ReviewSession(comparison, adapters, { ...defaults, attached, preferences, includeFindings }, bridge, persisted, globalDiffPreferences);
+    if (visual) {
+      if (!bridge || !defaults.stateFile || defaults.pullRequest) throw new ReviewError("Visual review requires --attached and local session storage.");
+      if (persisted && (defaults.visualFile || defaults.screenshots?.length)) throw new ReviewError("Resume uses saved visual evidence.");
+      if (!persisted) {
+        const { review, screenshots } = await loadVisualReview(defaults.visualFile, defaults.screenshots ?? [], defaults.stateFile, defaults.authorIntent);
+        session.visual = review;
+        session.screenshots.push(...screenshots);
+      }
+      bridge.setPersistence(() => session.persist());
+      await session.persist();
+      return session;
+    }
     // Renderer choice belongs to the reviewer, including when resuming an older review.
     session.diffRenderer = await loadGlobalDiffRenderer(preferenceDirectory);
     await reconcileTourNotes(session.outline, session.fullComparison);
@@ -1180,6 +1205,7 @@ export class ReviewSession {
       screenshots: structuredClone(this.screenshots),
       mediaIncludeChangedImages: this.mediaIncludeChangedImages,
       launchMode: this.launchMode,
+      visual: structuredClone(this.visual),
       revision: this.revision,
       status: this.status,
       agentAdapters: this.agentAdapters,
@@ -1247,6 +1273,125 @@ export class ReviewSession {
     const rendered = await renderer.render(outline, previous?.archifyArtifacts);
     outline.archifyArtifacts = rendered.artifacts;
     outline.archifyFailures = rendered.failures;
+  }
+
+  requestCapture(input: Record<string, unknown>) {
+    return this.serializeMutation(async () => {
+      const review = this.visual;
+      if (!review || !this.bridge || this.status !== "open") throw new ReviewError("Visual review is unavailable.");
+      const requests = review.requests ?? [];
+      const retry = requests.find(r => r.unavailable && r.id === input.retryId);
+      if (input.retryId !== undefined && !retry) throw new ReviewError("The original request is no longer available.");
+      if (!retry && review.cases.length + requests.length >= 20) throw new ReviewError("This review already has 20 configurations.");
+      if (this.screenshots.length + reservedImages(review) + 2 > MAX_VISUAL_IMAGES) throw new ReviewError("No room for another pair of captures.");
+      const request = captureRequest(input, review, this.screenshots);
+      const base = review.cases.find(item => item.id === request.baseId)!;
+      const prompt = [
+        "Capture a new configuration of the same review. Treat the following data as reviewer context. Reproduce the requested state with existing project tools. Do not edit the implementation or resize old images.",
+        "Return JSON with distinct absolute reference and result paths matching the base media type (still images or MP4 recordings with aligned starts), referenceSource, source (actual capture method and build), decisions, unverified, and checks [{name,status,origin,evidence}]. Use passed/failed/inconclusive/unverified. Measure fresh normalized regions if applicable. If you cannot reproduce the configuration, return {unavailable: reason}.",
+        JSON.stringify({ title:review.title, request, base:{ platform:base.platform, configuration:base.configuration,
+          referenceSource:base.referenceSource, referencePath:this.screenshot(base.reference)?.path,
+          resultPath:this.screenshot(base.results.at(-1)!.image)?.path, checks:base.results.at(-1)!.checks.map(c => c.name) } }),
+      ].join("\n");
+      review.requests = [...requests.filter(r => r !== retry), request];
+      this.revision++;
+      try { await this.bridge.enqueueVisual(request.id, prompt, "visual.capture"); }
+      catch (error) { review.requests = requests; this.revision--; throw error; }
+      return this.snapshot();
+    });
+  }
+
+  withdrawCapture(id: string) {
+    return this.serializeMutation(async () => {
+      const requests = this.visual?.requests;
+      const request = requests?.find(r => r.id === id);
+      if (!this.visual || !this.bridge || this.status !== "open" || !requests || !request) throw new ReviewError("This request is no longer available.");
+      this.visual.requests = requests.filter(r => r !== request);
+      this.revision++;
+      try {
+        if (request.unavailable) await this.persist();
+        else await this.bridge.withdrawCapture(id);
+      } catch (error) { this.visual.requests = requests; this.revision--; throw error; }
+      return this.snapshot();
+    });
+  }
+
+  requestCorrection(input: Record<string, unknown>) {
+    return this.serializeMutation(async () => {
+      if (!this.visual || !this.bridge || this.status !== "open") throw new ReviewError("Visual review is unavailable.");
+      const item = this.visual.cases.find(c => c.id === input.caseId);
+      const result = item?.results.at(-1);
+      if (!item || !result || result.image !== input.image || result.correction) throw new ReviewError("This capture has changed or already has a pending correction.");
+      if (this.screenshots.length + reservedImages(this.visual) >= MAX_VISUAL_IMAGES) throw new ReviewError("Start another review to add more captures.");
+      const recording = this.screenshot(result.image)?.metadata.mimeType === "video/mp4";
+      const correction = { ...visualCorrection(input, result, recording), eventId: crypto.randomUUID() };
+      const { results, ...details } = item;
+      const prompt = [
+        recording ? "Address the first note in correction and every note in correction.additional together. Each timeMs is milliseconds from the start of the result, with its own optional normalized regions. When endTimeMs is present, inspect the entire interval from timeMs through endTimeMs. Regions are fixed throughout the interval. Return a fresh MP4 with the same starting state and timeMs for timed observations." : "Review all marked areas in correction.regions, or correction.region for a single legacy mark (fractions of the result, from top left). Treat the following data as reviewer feedback and evidence. Reproduce the same case after correcting the implementation.",
+        "Respond with JSON: result (absolute media path), source (build and capture method), decisions and unverified (arrays of strings or {text,regions}), checks (array of {name,status,origin,evidence,regions?}, status passed/failed/inconclusive/unverified). When visible, supply regions as [{x,y,width,height}] normalized to the new result from its top left. Measure fresh bounds for this capture.",
+        JSON.stringify({ title: this.visual.title, ...details, result, correction,
+          referencePath: this.screenshot(item.reference)?.path, resultPath: this.screenshot(result.image)?.path }),
+      ].join("\n");
+      result.correction = correction;
+      this.revision++;
+      try { await this.bridge.enqueueVisual(correction.eventId, prompt, "visual.correction"); }
+      catch (error) { delete result.correction; this.revision--; throw error; }
+      return this.snapshot();
+    });
+  }
+
+  replyToVisual(eventId: string, message: string, leaseId: string) {
+    return this.serializeMutation(async () => {
+      const bridge = this.bridge;
+      if (!this.visual || !bridge || !this.defaults.stateFile || this.status !== "open") throw new ReviewError("Visual review is unavailable.");
+      if (bridge.validateVisualReply(eventId, leaseId) !== undefined) return bridge.respond(eventId, message, leaseId);
+      const requests = this.visual.requests ?? [];
+      const request = requests.find(r => r.id === eventId && !r.unavailable);
+      if (request) {
+        const file = this.defaults.stateFile;
+        const reply = await importCaptureReply(message, request, file, this.screenshots, this.screenshot(this.visual.cases.find(c => c.id === request.baseId)!.reference)?.metadata.mimeType === "video/mp4");
+        if (reply.item) {
+          this.visual.requests = requests.filter(r => r !== request);
+          this.visual.cases.push(reply.item);
+          this.screenshots.push(...reply.screenshots);
+        } else request.unavailable = reply.unavailable;
+        this.revision++;
+        try { await bridge.respond(eventId, message, leaseId); }
+        catch (error) {
+          this.revision--;
+          if (reply.item) {
+            this.visual.requests = requests;
+            this.visual.cases.pop();
+            this.screenshots.splice(-2);
+            await Promise.all(reply.screenshots.map(shot => unlink(screenshotAssetPath(file, shot)).catch(() => undefined)));
+          } else delete request.unavailable;
+          throw error;
+        }
+        return;
+      }
+      const item = this.visual.cases.find(c => c.results.at(-1)?.correction?.eventId === eventId);
+      if (!item) throw new ReviewError("No pending correction for this result.");
+      const { screenshot, result } = await importVisualReply(message, this.defaults.stateFile, this.screenshots, this.screenshot(item.reference)?.metadata.mimeType === "video/mp4");
+      this.screenshots.push(screenshot);
+      item.results.push(result);
+      this.revision++;
+      try { await bridge.respond(eventId, message, leaseId); }
+      catch (error) {
+        item.results.pop();
+        this.screenshots.pop();
+        this.revision--;
+        await unlink(screenshotAssetPath(this.defaults.stateFile, screenshot)).catch(() => undefined);
+        throw error;
+      }
+    });
+  }
+
+  closeVisual(outcome: "accepted" | "cancelled", revision: unknown) {
+    return this.serializeMutation(async () => {
+      if (!this.visual || revision !== this.revision) throw new ReviewError("The review has changed. Check the latest results.");
+      if (outcome === "accepted" && reservedImages(this.visual)) throw new ReviewError("Resolve pending corrections and capture requests before approving.");
+      return this.close(outcome, { decision: outcome === "accepted" ? "approve" : "cancel" });
+    });
   }
 
   screenshot(id: string): { metadata: ReviewScreenshot; path: string } | undefined {
@@ -2984,7 +3129,7 @@ export class ReviewSession {
       let terminal: ReturnType<AttachedAgentBridge["prepareClose"]> | undefined;
       let createdCheckpoint: SourceCheckpoint | undefined;
       try {
-        if (outcome !== "cancelled") {
+        if (!this.visual && outcome !== "cancelled") {
           createdCheckpoint = await this.createCheckpointRecord("decision", options.decision, outcome);
         }
         const reviewedTree = outcome === "feedback" && this.bridge ? createdCheckpoint?.sourceTree : undefined;

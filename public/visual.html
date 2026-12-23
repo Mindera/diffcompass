@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Visual Review · DiffCompass</title>
+  <link rel="icon" href="/brand/favicon.svg">
+  <link rel="stylesheet" href="/visual.css">
+  <script defer src="/visual-compare.js"></script>
+  <script defer src="/visual-coverage.js"></script>
+  <script defer src="/visual-motion.js"></script>
+  <script defer src="/visual-mobile.js"></script>
+  <script defer src="/visual.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img width="23" height="23" alt="" src="/brand/diffcompass-on-light.svg">DiffCompass</div>
+  <span class="mode">Visual Review</span>
+  <span id="status" role="status">Connecting…</span>
+  <button id="cancel" disabled>Cancel review</button>
+  <button id="approve" class="primary" disabled>Approve review</button>
+</header>
+<p id="error" role="alert" hidden></p>
+<main hidden>
+  <button class="compact-only" id="profilePicker" data-sheet="profiles" aria-haspopup="dialog"></button>
+  <nav aria-label="Configurations">
+    <div class="coverage-head">
+      <h2>Configurations</h2>
+      <div id="coverageCount" role="status"></div>
+      <button id="requestCapture">+ Request capture</button>
+    </div>
+    <div id="cases"></div>
+    <div id="requests"></div>
+  </nav>
+  <section class="workspace">
+    <div class="workspace-title">
+      <h1></h1>
+      <div id="mediaSwitch" role="group" aria-label="Review media" hidden>
+        <button id="screenshots">Screenshots</button>
+        <button id="recordings">Recordings</button>
+      </div>
+    </div>
+    <p id="steps"></p>
+    <fieldset class="tools" disabled aria-label="Comparison tools">
+      <div class="compact-only" id="mobileViews">
+        <div id="faces" role="group" aria-label="Visible capture">
+          <button id="showReference">Reference</button><button id="showResult">Result</button>
+        </div>
+        <select id="mobileLayout" aria-label="Comparison layout">
+          <option value="swipe">Swipe</option><option value="side">Side by side</option>
+          <option value="stacked">Stack</option><option value="overlay">Overlay</option><option value="difference">Difference</option>
+        </select>
+      </div>
+      <div class="modes" role="group" aria-label="Comparison mode">
+        <button data-mode="side" aria-pressed="true">Side by side</button>
+        <button data-mode="stacked" id="layout" aria-pressed="false">Stack</button>
+        <button data-mode="overlay" aria-pressed="false">Overlay</button>
+        <button data-mode="difference" aria-pressed="false">Difference</button>
+      </div>
+      <div class="zoom">
+        <button id="selectArea" aria-pressed="false" aria-controls="surface" title="Drag on the result to add one or more areas">Select area</button>
+        <button id="minus" aria-label="Zoom out">−</button>
+        <select id="zoom" aria-label="Synchronized zoom">
+          <option value="0">Fit</option><option value="1">100%</option><option value="1.5">150%</option>
+          <option value="2">200%</option><option value="3">300%</option><option value="4">400%</option>
+        </select>
+        <button id="plus" aria-label="Zoom in">+</button>
+        <button id="resetZoom" disabled>Reset zoom</button>
+      </div>
+      <div class="blend" hidden>
+        <span>Reference</span><input id="opacity" type="range" min="0" max="100" value="50" aria-label="Result opacity">
+        <span>Result <output for="opacity">50%</output></span>
+      </div>
+      <div class="diff-info" hidden><span id="summary" role="status"></span><button id="locate" hidden>Zoom to change</button></div>
+      <div id="mismatch" hidden></div>
+    </fieldset>
+    <div id="motion" role="group" aria-label="Synchronized playback" hidden>
+      <button id="play" class="primary">Play</button>
+      <div class="frame-controls">
+        <button id="prevFrame" aria-label="Previous frame" title="Previous frame (,)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h2v12H2zm12 0v12L5 8z"/></svg></button>
+        <button id="nextFrame" aria-label="Next frame" title="Next frame (.)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12 2h2v12h-2zM2 2l9 6-9 6z"/></svg></button>
+      </div>
+      <div class="time-track">
+      <input id="timeline" type="range" min="0" step="1" value="0" aria-label="Recording position">
+      <div id="rangeBand" hidden>
+        <span class="range-edge" id="startEdge" role="slider" tabindex="0" aria-label="Range start"></span>
+        <span class="range-edge" id="endEdge" role="slider" tabindex="0" aria-label="Range end"></span>
+        <button id="removeRange" type="button" aria-label="Clear playback range" title="Clear playback range">
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
+      <div id="rangeDrag" hidden></div>
+      <div id="timeMarkers"></div>
+      </div>
+      <output id="clock" for="timeline"></output>
+      <select id="speed" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select>
+      <button id="rangeMode" aria-pressed="false" aria-controls="rangeTools">Select range</button>
+      <button id="pinTime">Mark time</button>
+      <div id="rangeTools" hidden>
+        <span id="rangeHelp">Drag across the timeline or enter start and end times.</span>
+        <label>Start <input id="rangeStart" type="number" step="0.001" min="0" aria-label="Start in seconds"> s</label>
+        <label>End <input id="rangeEnd" type="number" step="0.001" min="0" aria-label="End in seconds"> s</label>
+        <button id="loopRange" aria-pressed="false" disabled>Loop</button>
+        <button id="clearRange">Clear range</button>
+      </div>
+      <small id="frameNote" hidden>Frame timing unavailable. Step buttons move 33 ms.</small>
+      <small id="durationNote" hidden></small>
+    </div>
+    <div class="pair">
+      <figure>
+        <figcaption>Reference<small id="referenceSource"></small></figcaption>
+        <div class="pane"><div class="capture"><img id="reference" alt="Reference capture" draggable="false"></div></div>
+      </figure>
+      <figure>
+        <figcaption><div class="row"><span id="resultTitle">Result</span><select id="history" aria-label="Result version" hidden></select></div><small><span id="combinedSource" hidden></span><span id="source"></span></small><small id="comparisonNote" hidden></small></figcaption>
+        <div class="pane"><div id="surface" class="capture"><img id="underlay" alt="" draggable="false" hidden><img id="result" alt="Implementation capture" draggable="false"><canvas id="pixels" hidden></canvas><div id="highlights"></div><div id="marks"></div></div></div>
+      </figure>
+    </div>
+    <p id="hint"></p>
+  </section>
+  <div class="compact-only" id="reviewBar" role="group" aria-label="Review details">
+    <button data-sheet="decisions">Decisions</button>
+    <button data-sheet="checks">Checks</button>
+    <button data-sheet="feedback">Feedback</button>
+  </div>
+  <aside>
+    <section><h2>Agent decisions</h2><small class="guide" hidden>Hover to highlight · Click to pin</small><div id="decisions"></div></section>
+    <section id="feedback">
+      <h2>Correction</h2>
+      <div id="previous"></div>
+      <form>
+        <div id="queuedNotes"></div>
+        <button type="button" id="jumpTime" hidden></button>
+        <div id="selection" role="status"></div>
+        <div class="selection-actions" hidden>
+          <button type="button" id="undo">Undo last</button>
+          <button type="button" id="clear">Clear all</button>
+        </div>
+        <textarea maxlength="4000" aria-label="Requested correction" placeholder="What should change?" rows="3"></textarea>
+        <button type="button" id="addNote" hidden>+ Add another note</button>
+        <button id="send" class="primary" disabled>Send correction</button>
+      </form>
+    </section>
+    <section><h2>Unverified</h2><div id="unverified"></div></section>
+    <section><h2>Checks</h2><div id="checks"></div></section>
+  </aside>
+</main>
+<dialog>
+  <form method="dialog">
+    <h2 id="question"></h2>
+    <p id="detail"></p>
+    <div class="row"><button value="back">Keep reviewing</button><button id="confirm" class="primary" value="confirm"></button></div>
+  </form>
+</dialog>
+<dialog id="coverage" aria-labelledby="coverageTitle">
+  <form>
+    <h2 id="coverageTitle">Request a capture</h2>
+    <p>Ask the attached agent for a new reference and result. Existing captures stay in the review.</p>
+    <div class="profile-grid">
+      <label>Platform<select name="platform"><option>Android</option><option>iOS</option><option>Web</option><option>Desktop</option></select></label>
+      <label>Size preset<select name="preset"></select></label>
+      <label class="wide">Device or viewport name<input name="device" maxlength="80" required></label>
+      <label>Width<input name="width" type="number" min="1" max="16384" required></label>
+      <label>Height<input name="height" type="number" min="1" max="16384" required></label>
+      <div class="wide row rotation"><span id="orientation"></span><button type="button" id="rotate">Swap width and height</button></div>
+      <label>Text scale (%)<input name="textScale" type="number" min="25" max="500" required></label>
+      <label>Appearance<select name="appearance"><option>Light</option><option>Dark</option></select></label>
+      <label class="wide">State and steps to reproduce<textarea name="steps" rows="3" maxlength="1000" required></textarea></label>
+    </div>
+    <div id="captureError" role="alert" hidden></div>
+    <div class="row"><button id="dismissCapture" type="button">Cancel</button><button type="submit" class="primary">Send request</button></div>
+  </form>
+</dialog>
+<dialog id="reviewSheet" aria-labelledby="sheetTitle">
+  <div class="sheet-head"><h2 id="sheetTitle"></h2><button id="closeSheet">Done</button></div>
+  <p id="sheetError" role="alert" hidden></p>
+  <div id="sheetContent"></div>
+</dialog>
+</body>
+</html>

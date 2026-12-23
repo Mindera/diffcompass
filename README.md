@@ -11,6 +11,11 @@ that connects the outcome to its code, or a Briefing followed by a guided tour.
 Explore diagrams and diffs and ask questions about a branch or GitHub pull
 request in your browser.
 
+For UI work, [Visual Review](examples/visual/README.md) opens reference and
+result captures side by side. Request additional configurations, inspect the checks
+for each case and mark areas for correction. The [implementing agent](skills/diffcompass/VISUAL.md)
+returns fresh captures to the same case.
+
 Pull request integration is officially supported and tested only with GitHub.
 GitLab, Bitbucket, and other hosting providers have not been tested and are not
 officially supported.

@@ -23,10 +23,14 @@
     "build:release": "bash scripts/build-release.sh",
     "test": "bun test",
     "check:change-facts": "bun scripts/check-change-facts.ts",
+    "demo:motion": "bun scripts/visual-demo.ts --recordings",
+    "demo:visual": "bun scripts/visual-demo.ts",
+    "test:motion": "bun scripts/check-motion.ts",
+    "test:visual": "bun scripts/check-visual.ts",
     "test:monaco": "bun scripts/check-monaco.ts",
     "test:github-suggestions-browser": "bun scripts/check-github-suggestions.ts",
     "typecheck": "bunx tsc --noEmit && bunx tsc -p tsconfig.eval.json",
-    "verify": "bun run typecheck && bun test && node --check public/theme.js && node --check public/app.js && node --check public/diagram-labels.js && node --check public/briefing.js && node --check public/briefing-diagram.js && node --check public/call-tree.js && node --check public/tour-reading.mjs"
+    "verify": "bun run typecheck && bun test && node --check public/visual-mobile.js && node --check public/visual-motion.js && node --check public/visual-coverage.js && node --check public/visual-compare.js && node --check public/visual.js && node --check public/theme.js && node --check public/app.js && node --check public/diagram-labels.js && node --check public/briefing.js && node --check public/briefing-diagram.js && node --check public/call-tree.js && node --check public/tour-reading.mjs"
   },
   "devDependencies": {
     "@types/bun": "1.3.14",

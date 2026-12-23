@@ -1,3 +1,16 @@
+// @ts-expect-error Bun embeds the mobile comparison controls.
+import mobileScript from "../public/visual-mobile.js" with { type: "text" };
+// @ts-expect-error Bun embeds the synchronized playback controls.
+import motionScript from "../public/visual-motion.js" with { type: "text" };
+// @ts-expect-error Bun embeds the visual coverage controls.
+import coverageScript from "../public/visual-coverage.js" with { type: "text" };
+// @ts-expect-error Bun embeds the comparison controls.
+import comparisonScript from "../public/visual-compare.js" with { type: "text" };
+// @ts-expect-error Bun embeds visual review assets.
+import visualStyles from "../public/visual.css" with { type: "text" };
+// @ts-expect-error Bun embeds visual review assets.
+import visualScript from "../public/visual.js" with { type: "text" };
+import visualHtml from "../public/visual.html" with { type: "text" };
 // @ts-expect-error Bun embeds the shared native call-flow renderer.
 import callTreeScript from "../public/call-tree.js" with { type: "text" };
 // @ts-expect-error Bun embeds the shared native call-flow styles.
@@ -71,6 +84,13 @@ const semanticPresentationScript = `const semanticPresentation = (${createSemant
 const PUBLIC_FILES: Record<string, { body: BodyInit; contentType: string }> = {
   "tour-reading.mjs": { body: String(tourReadingScript), contentType: "text/javascript; charset=utf-8" },
   ...BRAND_FILES,
+  "visual.html": { body: String(visualHtml), contentType: "text/html; charset=utf-8" },
+  "visual-mobile.js": { body: String(mobileScript), contentType: "text/javascript; charset=utf-8" },
+  "visual-motion.js": { body: String(motionScript), contentType: "text/javascript; charset=utf-8" },
+  "visual-coverage.js": { body: String(coverageScript), contentType: "text/javascript; charset=utf-8" },
+  "visual-compare.js": { body: String(comparisonScript), contentType: "text/javascript; charset=utf-8" },
+  "visual.js": { body: String(visualScript), contentType: "text/javascript; charset=utf-8" },
+  "visual.css": { body: String(visualStyles), contentType: "text/css; charset=utf-8" },
   "index.html": { body: String(indexHtml), contentType: "text/html; charset=utf-8" },
   "app.js": { body: String(diagramLabelsScript) + "\n" + String(semanticPresentationScript) + "\n" + String(semanticDiffScript) + "\n" + `${callTreeScript}\n${briefingReaderScript}` + "\n" + String(appScript) + "\n" + String(mapPresentationScript), contentType: "text/javascript; charset=utf-8" },
   "semantic-diff-notices.txt": { body: String(semanticDiffNotices), contentType: "text/plain; charset=utf-8" },
@@ -154,7 +174,8 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
         if (request.method === "POST" && url.pathname === "/api/bridge/respond") {
           const input = await readJsonObject(request, 512 * 1024);
           exactKeys(input, ["eventId", "message", "leaseId"]);
-          await session.bridge.respond(
+          const respond = session.visual ? session.replyToVisual.bind(session) : session.bridge.respond.bind(session.bridge);
+          await respond(
             requiredString(input.eventId, "eventId", 128),
             requiredString(input.message, "message", 500_000),
             requiredString(input.leaseId, "leaseId", 128),
@@ -201,6 +222,25 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
       }
 
       if (url.pathname.startsWith("/api/")) requireBrowserAuthorization(request, session);
+      if (session.visual && url.pathname.startsWith("/api/")) {
+        if (request.method === "POST" && url.pathname === "/api/visual/captures") {
+          return json(await session.requestCapture(await readJsonObject(request)));
+        }
+        if (request.method === "POST" && url.pathname === "/api/visual/withdraw") {
+          const input = await readJsonObject(request);
+          return json(await session.withdrawCapture(requiredString(input.id, "id", 100)));
+        }
+        if (request.method === "POST" && url.pathname === "/api/visual/corrections") {
+          return json(await session.requestCorrection(await readJsonObject(request, 256 * 1024)));
+        }
+        if (request.method === "POST" && url.pathname === "/api/close") {
+          const input = await readJsonObject(request);
+          return json(await session.closeVisual(enumValue(input.outcome, "outcome", ["accepted", "cancelled"]), input.revision));
+        }
+        if (request.method !== "GET" || !(url.pathname === "/api/session" || url.pathname.startsWith("/api/screenshots/"))) {
+          throw new HttpError(404, "Unavailable in visual review.");
+        }
+      }
       const capturedComparison = request.headers.get("x-diffcompass-comparison");
       if (url.pathname.startsWith("/api/") && !["GET", "HEAD"].includes(request.method) && capturedComparison !== null && capturedComparison !== diffSourceIdentity(session.comparison)) {
         throw new HttpError(409, "This draft belongs to a previous comparison. Copy or cancel it before reviewing the new source.");
@@ -830,7 +870,7 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
         return new Response(monacoFile.body, { headers });
       }
       const shell = url.pathname === "/" || (previewRedirect && url.pathname === "/t");
-      const relative = shell ? "index.html" : url.pathname.replace(/^\//, "");
+      const relative = shell ? (session.visual ? "visual.html" : "index.html") : url.pathname.replace(/^\//, "");
       const publicFile = PUBLIC_FILES[relative];
       if (publicFile) {
         // Preview hosts can draw native controls over the web viewport without

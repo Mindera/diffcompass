@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { readFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { loadVisualReview, validVisualReview } from "../src/visual.ts";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
@@ -89,4 +91,31 @@ test("the attached-agent skill offers explicit changes, briefing-only, and tour 
   expect(skill).toContain("no tour steps, explanations or findings audit");
   expect(skill).toContain("Changes mode has no initial preparation prompt");
   expect(skill).toContain("Resume retains the saved launch mode");
+});
+
+test("the implementing agent guide links from the skill and its example loads as a visual review", async () => {
+  const folder = join(root, "skills/diffcompass");
+  const skill = await readFile(join(folder, "SKILL.md"), "utf8");
+  expect(skill).toContain("](VISUAL.md)");
+  const guide = await readFile(join(folder, "VISUAL.md"), "utf8");
+  for (const command of ["--mode visual --attached --open", "bridge next", "bridge respond", "bridge ack"]) {
+    expect(guide).toContain('bun run "$CLI" ' + command);
+  }
+  for (const kind of ["visual.capture", "visual.correction", "review.closed"]) expect(guide).toContain(kind);
+  const example = guide.match(/```json\n([\s\S]*?)\n```/)?.[1];
+  if (!example) throw new Error("Missing Visual Review example");
+  const directory = await mkdtemp(join(tmpdir(), "visual-guide-"));
+  try {
+    const file = join(directory, "review.json");
+    await writeFile(file, example);
+    for (const [name,version] of [["before","before"],["after","fresh"]]) {
+      await copyFile(join(root,"examples/visual/Android-Compact-Portrait-160-Light-" + version + ".png"),
+        join(directory, name + ".png"));
+    }
+    const { review, screenshots } = await loadVisualReview(file, [], join(directory,"session.json"));
+    expect(validVisualReview(review, screenshots)).toBe(true);
+    expect(review.cases[0].results[0].checks).toHaveLength(1);
+  } finally {
+    await rm(directory,{ recursive:true, force:true });
+  }
 });

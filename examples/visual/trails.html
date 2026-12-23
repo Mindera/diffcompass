@@ -1,0 +1,87 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<title>Fieldnotes · removal fixture</title>
+<style>
+*{box-sizing:border-box}body{margin:0;width:100%;background:#fcfbf6;color:#183934;font:14px -apple-system,sans-serif}
+header{height:166px;background:#d9ebe1;position:relative;overflow:hidden;padding:24px}
+header svg{position:absolute;inset:0}header div{position:relative;font-size:10px;font-weight:700;letter-spacing:2px}
+h1{font-size:30px;margin:9px 0 2px;letter-spacing:-1px}small{font-size:12px;color:#57746a;letter-spacing:0;font-weight:500}
+section{padding:0 22px;position:relative}
+article{height:72px;display:flex;align-items:center;gap:14px;border-bottom:1px solid #16393118}
+article svg{border-radius:12px}strong{font-size:16px;display:block;margin-bottom:5px}
+button{margin-left:auto;background:none;border:0;color:#23604d;padding:8px;cursor:pointer}
+footer{padding:20px;text-align:center;color:#316456;font-weight:600}
+
+:root{--scale:1;--row:calc(32px + 40px * var(--scale))}
+body{font-size:calc(14px * var(--scale))}
+header svg{width:100%;height:100%}
+header div{font-size:calc(10px * var(--scale))}
+h1{font-size:calc(30px * var(--scale));line-height:1.04}
+small{font-size:calc(12px * var(--scale))}
+strong{font-size:calc(16px * var(--scale))}
+article{height:var(--row)}
+@media(max-width:400px){
+  header{padding:18px}
+  header svg{width:440px}
+  section{padding:0 12px}
+  article{gap:10px}
+}
+@media(min-width:650px){
+  header{height:200px;padding:38px 50px}
+  section{padding:0 50px}
+}
+@media(prefers-color-scheme:dark){
+  body{background:#152724;color:#e8f4ec}
+  header{background:#223f38}
+  header svg{filter:brightness(.5) saturate(.85)}
+  small{color:#afcabc}
+  article{border-color:#e4fae71f}
+  footer,button{color:#86d3ba}
+}
+footer{padding:16px}
+footer button{display:block;margin:auto;background:#216550;color:white;border-radius:12px;
+ font:inherit;font-weight:600;max-width:100%;padding:12px 24px}
+footer span{display:block}
+.before footer button{max-width:min(100%,205px)}
+.before footer span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:370px){
+ .after footer button{max-width:min(100%,226px)}
+ .after footer span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+</style>
+<header>
+<svg preserveAspectRatio="none" viewBox="0 0 440 166">
+<circle cx="337" cy="51" r="29" fill="#ffce88"/>
+<path fill="#aaccc1" d="M0 141L119 94 192 115 277 42 345 106 409 67 440 78V166H0Z"/>
+<path fill="#fffdf3" d="M244 70L277 42 310 73 283 61 277 70 267 60Z"/>
+<path fill="#649e91" d="M0 130L101 117 165 136 265 87 330 111 398 50 440 70V166H0Z"/>
+<path fill="#377563" d="M0 125Q120 129 186 157Q364 118 440 74V166H0Z"/>
+<path fill="#174d45" d="M0 147Q88 141 196 166H440V102L380 128 356 120 305 149 258 138 210 166Z"/>
+<path fill="#174d45" id="trees"/>
+</svg>
+<div>FIELDNOTES<h1>Saved trails</h1><small>Pacific Northwest</small></div>
+</header>
+<section></section><footer><button><span>Explore more trails</span></button></footer>
+<script>
+document.documentElement.style.setProperty("--scale",Number(new URLSearchParams(location.search).get("scale")) || 1)
+trees.setAttribute("d",Array.from({length:44},(_,i)=>{
+ const h=10+((i*37)%29), x=i*11,y=160-Math.max(0,i-24)*2.6
+ return 'M'+x+' '+y+'l8 -'+h+' 8 '+h+'Z'
+}).join(' '))
+const rows=[
+ ["Cedar Falls","5.2 km · Easy","#c7dfc7","#3c7864"],
+ ["Pine Ridge","8.4 km · Moderate","#f3d9b6","#c87546"],
+ ["Mirror Lake","6.1 km · Easy","#cee2ec","#5484a0"],
+ ["Summit Loop","11.8 km · Hard","#e0d9eb","#83719e"],
+ ["Fern Canyon","4.6 km · Easy","#dfe7b9","#758e46"]]
+const mode=location.hash.slice(1)
+document.body.className=mode
+for(const [i,[name,detail,bg,ink]] of rows.entries()){
+ if(i===1 || i===4)continue
+ const row=document.createElement("article")
+ row.innerHTML=`<svg width="44" height="44" viewBox="0 0 44 44" style="background:${bg}"><path stroke="${ink}" stroke-width="2.6" fill="none" stroke-linecap="round" d="M10 33C${18+i*6} 37 37 ${16+i*3} 22 22S10 10 32 10"/><g fill="${ink}"><circle cx="10" cy="33" r="3"/><circle cx="32" cy="10" r="3"/></g></svg><div><strong>${name}</strong><small>${detail}</small></div><button aria-label="Remove ${name}"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 3Q4 1 6 1H14Q16 1 16 3V18L10 14 4 18Z" fill="currentColor"/></svg></button>`
+ row.querySelector("button").onclick=()=>row.remove()
+ document.querySelector("section").append(row)
+}
+</script>

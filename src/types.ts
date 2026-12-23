@@ -140,7 +140,7 @@ export interface TourPhase {
   steps: TourStep[];
 }
 
-export type ReviewLaunchMode = "changes" | "briefing" | "tour";
+export type ReviewLaunchMode = "visual" | "changes" | "briefing" | "tour";
 
 export interface TourPreparation {
   id: string;
@@ -939,6 +939,7 @@ export interface AgentRunActivity {
 export interface PersistedReviewSession {
   schemaVersion: 2 | 3 | 4;
   launchMode?: ReviewLaunchMode;
+  visual?: import("./visual.ts").VisualReview;
   name?: string;
   archived?: boolean;
   repositoryRoot: string;
@@ -951,7 +952,7 @@ export interface PersistedReviewSession {
       sequence: number;
       id: string;
       type: "agent.prompt";
-      kind: "tour.outline" | "tour.explanation" | "review.question" | "issue.assessment" | "dry-run.plan" | "dry-run.trace";
+      kind: "visual.capture" | "visual.correction" | "tour.outline" | "tour.explanation" | "review.question" | "issue.assessment" | "dry-run.plan" | "dry-run.trace";
       prompt: string;
       createdAt: string;
     };

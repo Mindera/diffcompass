@@ -1,4 +1,4 @@
 interface:
   display_name: "DiffCompass"
-  short_description: "Review changes with a diff, briefing, or tour"
+  short_description: "Review UI captures, diffs, briefings or tours"
   default_prompt: "Use $diffcompass to review the current branch changes."

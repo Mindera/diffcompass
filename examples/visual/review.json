@@ -1,0 +1,455 @@
+{
+  "title": "Saved trails · Review the removal flow",
+  "cases": [
+    {
+      "id": "Android-Compact-Portrait-160-Light",
+      "platform": "Android",
+      "steps": "Open Saved trails after removing Pine Ridge and Fern Canyon. Inspect the footer.",
+      "referenceSource": "Fresh render · Chromium",
+      "source": "Chromium · browser simulation · demo v1",
+      "reference": "Android-Compact-Portrait-160-Light-fresh.png",
+      "result": "Android-Compact-Portrait-160-Light-before.png",
+      "decisions": [
+        {
+          "text": "I capped the button width at 205 px and kept the label on one line.",
+          "regions": [
+            {
+              "x": 0.215278,
+              "y": 0.734375,
+              "width": 0.569444,
+              "height": 0.076563
+            }
+          ]
+        },
+        {
+          "text": "I put the remove action on the right of each trail.",
+          "regions": [
+            {
+              "x": 0.883333,
+              "y": 0.309375,
+              "width": 0.066667,
+              "height": 0.0375
+            },
+            {
+              "x": 0.883333,
+              "y": 0.459375,
+              "width": 0.066667,
+              "height": 0.0375
+            },
+            {
+              "x": 0.883333,
+              "y": 0.609375,
+              "width": 0.066667,
+              "height": 0.0375
+            }
+          ]
+        }
+      ],
+      "unverified": [
+        {
+          "text": "Focus after removing a trail.",
+          "regions": [
+            {
+              "x": 0.883333,
+              "y": 0.309375,
+              "width": 0.066667,
+              "height": 0.0375
+            },
+            {
+              "x": 0.883333,
+              "y": 0.459375,
+              "width": 0.066667,
+              "height": 0.0375
+            },
+            {
+              "x": 0.883333,
+              "y": 0.609375,
+              "width": 0.066667,
+              "height": 0.0375
+            }
+          ]
+        },
+        "Removal animation and behaviour on a physical device."
+      ],
+      "checks": [
+        {
+          "name": "Show the full button label",
+          "origin": "Demo requirement",
+          "status": "failed",
+          "evidence": "Visual inspection · The label ends in an ellipsis.",
+          "regions": [
+            {
+              "x": 0.276389,
+              "y": 0.748437,
+              "width": 0.447222,
+              "height": 0.048438
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "device": "Compact phone",
+        "width": 360,
+        "height": 640,
+        "textScale": 160,
+        "appearance": "Light"
+      }
+    },
+    {
+      "id": "Android-Compact-Portrait-100-Light",
+      "platform": "Android",
+      "steps": "Open Saved trails after removing Pine Ridge and Fern Canyon. Inspect the footer.",
+      "referenceSource": "Fresh render · Chromium",
+      "source": "Chromium · browser simulation · demo v1",
+      "reference": "Android-Compact-Portrait-100-Light-fresh.png",
+      "result": "Android-Compact-Portrait-100-Light-before.png",
+      "decisions": [
+        {
+          "text": "I capped the button width at 205 px and kept the label on one line.",
+          "regions": [
+            {
+              "x": 0.258333,
+              "y": 0.621875,
+              "width": 0.483333,
+              "height": 0.0625
+            }
+          ]
+        },
+        {
+          "text": "I put the remove action on the right of each trail.",
+          "regions": [
+            {
+              "x": 0.883333,
+              "y": 0.296875,
+              "width": 0.066667,
+              "height": 0.0375
+            },
+            {
+              "x": 0.883333,
+              "y": 0.409375,
+              "width": 0.066667,
+              "height": 0.0375
+            },
+            {
+              "x": 0.883333,
+              "y": 0.521875,
+              "width": 0.066667,
+              "height": 0.0375
+            }
+          ]
+        }
+      ],
+      "unverified": [
+        {
+          "text": "Focus after removing a trail.",
+          "regions": [
+            {
+              "x": 0.883333,
+              "y": 0.296875,
+              "width": 0.066667,
+              "height": 0.0375
+            },
+            {
+              "x": 0.883333,
+              "y": 0.409375,
+              "width": 0.066667,
+              "height": 0.0375
+            },
+            {
+              "x": 0.883333,
+              "y": 0.521875,
+              "width": 0.066667,
+              "height": 0.0375
+            }
+          ]
+        },
+        "Removal animation and behaviour on a physical device."
+      ],
+      "checks": [
+        {
+          "name": "Show the full button label",
+          "origin": "Demo requirement",
+          "status": "passed",
+          "evidence": "Visual inspection · All three words are visible.",
+          "regions": [
+            {
+              "x": 0.319444,
+              "y": 0.635938,
+              "width": 0.361111,
+              "height": 0.034375
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "device": "Compact phone",
+        "width": 360,
+        "height": 640,
+        "textScale": 100,
+        "appearance": "Light"
+      }
+    },
+    {
+      "id": "iOS-Standard-Landscape-130-Dark",
+      "platform": "iOS",
+      "steps": "Open Saved trails after removing Pine Ridge and Fern Canyon. Inspect the footer.",
+      "referenceSource": "Fresh render · WebKit",
+      "source": "WebKit · browser simulation · demo v1",
+      "reference": "iOS-Standard-Landscape-130-Dark-fresh.png",
+      "result": "iOS-Standard-Landscape-130-Dark-before.png",
+      "decisions": [
+        {
+          "text": "I capped the button width at 205 px and kept the label on one line.",
+          "regions": [
+            {
+              "x": 0.378555,
+              "y": 0.841026,
+              "width": 0.242891,
+              "height": 0.117949
+            }
+          ]
+        },
+        {
+          "text": "I put the remove action on the right of each trail.",
+          "regions": [
+            {
+              "x": 0.905213,
+              "y": 0.230769,
+              "width": 0.028436,
+              "height": 0.061538
+            },
+            {
+              "x": 0.905213,
+              "y": 0.446154,
+              "width": 0.028436,
+              "height": 0.061538
+            },
+            {
+              "x": 0.905213,
+              "y": 0.661538,
+              "width": 0.028436,
+              "height": 0.061538
+            }
+          ]
+        }
+      ],
+      "unverified": [
+        {
+          "text": "Focus after removing a trail.",
+          "regions": [
+            {
+              "x": 0.905213,
+              "y": 0.230769,
+              "width": 0.028436,
+              "height": 0.061538
+            },
+            {
+              "x": 0.905213,
+              "y": 0.446154,
+              "width": 0.028436,
+              "height": 0.061538
+            },
+            {
+              "x": 0.905213,
+              "y": 0.661538,
+              "width": 0.028436,
+              "height": 0.061538
+            }
+          ]
+        },
+        "Removal animation and behaviour on a physical device."
+      ],
+      "checks": [
+        {
+          "name": "Show the full button label",
+          "origin": "Demo requirement",
+          "status": "failed",
+          "evidence": "Visual inspection · The label ends in an ellipsis.",
+          "regions": [
+            {
+              "x": 0.404621,
+              "y": 0.864103,
+              "width": 0.190758,
+              "height": 0.071795
+            }
+          ]
+        }
+      ],
+      "profile": {
+        "device": "Standard phone",
+        "width": 844,
+        "height": 390,
+        "textScale": 130,
+        "appearance": "Dark"
+      }
+    },
+    {
+      "id": "Android-Compact-Portrait-160-Light-motion",
+      "platform": "Android",
+      "profile": {
+        "device": "Compact phone",
+        "width": 360,
+        "height": 640,
+        "textScale": 160,
+        "appearance": "Light"
+      },
+      "steps": "Remove Mirror Lake. Compare the row collapse and when Undo appears.",
+      "reference": "Android-Compact-Portrait-160-Light-motion-reference.mp4",
+      "result": "Android-Compact-Portrait-160-Light-motion-result.mp4",
+      "referenceSource": "Chromium simulation · 300 ms ease-out",
+      "source": "Chromium simulation · 950 ms linear",
+      "comparisonNote": "Intentionally slower for this demo",
+      "decisions": [
+        {
+          "text": "I deliberately slowed the collapse from 300 ms to 950 ms to show how delayed feedback feels.",
+          "timeMs": 1000,
+          "regions": [
+            {
+              "x": 0,
+              "y": 0.409375,
+              "width": 0.889912282096015,
+              "height": 0.0947265625
+            }
+          ]
+        },
+        {
+          "text": "I waited for the row to close before showing Undo.",
+          "timeMs": 1800,
+          "regions": [
+            {
+              "x": 0.044444444444444446,
+              "y": 0.8734375,
+              "width": 0.9111111111111111,
+              "height": 0.0890625
+            }
+          ]
+        }
+      ],
+      "unverified": [
+        "Reduced motion settings and focus after removal.",
+        "Whether Undo restores the trail on a real device."
+      ],
+      "checks": [
+        {
+          "name": "Undo visible by 1.2 seconds",
+          "timeMs": 1200,
+          "origin": "Demo reference",
+          "status": "failed",
+          "evidence": "The demo renderer starts showing Undo at 1.60 s in the result and 0.95 s in the reference."
+        }
+      ]
+    },
+    {
+      "id": "Android-Compact-Portrait-100-Light-motion",
+      "platform": "Android",
+      "profile": {
+        "device": "Compact phone",
+        "width": 360,
+        "height": 640,
+        "textScale": 100,
+        "appearance": "Light"
+      },
+      "steps": "Remove Mirror Lake. Compare the row collapse and when Undo appears.",
+      "reference": "reference.mp4",
+      "result": "result.mp4",
+      "referenceSource": "Chromium simulation · 300 ms ease-out",
+      "source": "Chromium simulation · 950 ms linear",
+      "comparisonNote": "Intentionally slower for this demo",
+      "decisions": [
+        {
+          "text": "I deliberately slowed the collapse from 300 ms to 950 ms to show how delayed feedback feels.",
+          "timeMs": 1000,
+          "regions": [
+            {
+              "x": 0,
+              "y": 0.371875,
+              "width": 0.889912282096015,
+              "height": 0.071044921875
+            }
+          ]
+        },
+        {
+          "text": "I waited for the row to close before showing Undo.",
+          "timeMs": 1800,
+          "regions": [
+            {
+              "x": 0.044444444444444446,
+              "y": 0.8875,
+              "width": 0.9111111111111111,
+              "height": 0.075
+            }
+          ]
+        }
+      ],
+      "unverified": [
+        "Reduced motion settings and focus after removal.",
+        "Whether Undo restores the trail on a real device."
+      ],
+      "checks": [
+        {
+          "name": "Undo visible by 1.2 seconds",
+          "timeMs": 1200,
+          "origin": "Demo reference",
+          "status": "failed",
+          "evidence": "The demo renderer starts showing Undo at 1.60 s in the result and 0.95 s in the reference."
+        }
+      ]
+    },
+    {
+      "id": "iOS-Standard-Landscape-130-Dark-motion",
+      "platform": "iOS",
+      "profile": {
+        "device": "Standard phone",
+        "width": 844,
+        "height": 390,
+        "textScale": 130,
+        "appearance": "Dark"
+      },
+      "steps": "Remove Mirror Lake. Compare the row collapse and when Undo appears.",
+      "reference": "iOS-Standard-Landscape-130-Dark-motion-reference.mp4",
+      "result": "iOS-Standard-Landscape-130-Dark-motion-result.mp4",
+      "referenceSource": "WebKit simulation · 300 ms ease-out",
+      "source": "WebKit simulation · 950 ms linear",
+      "comparisonNote": "Intentionally slower for this demo",
+      "decisions": [
+        {
+          "text": "I deliberately slowed the collapse from 300 ms to 950 ms to show how delayed feedback feels.",
+          "timeMs": 1000,
+          "regions": [
+            {
+              "x": 0.026502869140480365,
+              "y": 0.26666666666666666,
+              "width": 0.8815165876777251,
+              "height": 0.1360176282051282
+            }
+          ]
+        },
+        {
+          "text": "I waited for the row to close before showing Undo.",
+          "timeMs": 1800,
+          "regions": [
+            {
+              "x": 0.018957345971563982,
+              "y": 0.8,
+              "width": 0.9620853080568721,
+              "height": 0.13846153846153847
+            }
+          ]
+        }
+      ],
+      "unverified": [
+        "Reduced motion settings and focus after removal.",
+        "Whether Undo restores the trail on a real device."
+      ],
+      "checks": [
+        {
+          "name": "Undo visible by 1.2 seconds",
+          "timeMs": 1200,
+          "origin": "Demo reference",
+          "status": "failed",
+          "evidence": "The demo renderer starts showing Undo at 1.60 s in the result and 0.95 s in the reference."
+        }
+      ]
+    }
+  ]
+}

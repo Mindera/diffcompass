@@ -1,3 +1,5 @@
+import { MAX_VISUAL_IMAGES } from "./screenshots.ts";
+import { validVisualReview } from "./visual.ts";
 import { validBriefingDocument, validBriefingQuestionContext } from "./briefing.ts";
 import { validDomainModels, validDomainDetails } from "./domain-context.ts";
 import { githubSuggestionBody } from "./github-suggestions.ts";
@@ -665,7 +667,7 @@ function validBridgePrompt(value: unknown): boolean {
   if (!record(value) || !record(value.event)) return false;
   const event = value.event;
   return Number.isInteger(event.sequence) && Number(event.sequence) > 0 && nonEmptyString(event.id, 128) &&
-    event.type === "agent.prompt" && ["tour.outline", "tour.explanation", "review.question", "issue.assessment", "dry-run.plan", "dry-run.trace"].includes(String(event.kind)) &&
+    event.type === "agent.prompt" && ["visual.capture", "visual.correction", "tour.outline", "tour.explanation", "review.question", "issue.assessment", "dry-run.plan", "dry-run.trace"].includes(String(event.kind)) &&
     nonEmptyString(event.prompt, 500_000) && nonEmptyString(event.createdAt, 64) &&
     (value.response === undefined || nonEmptyString(value.response, 500_000)) &&
     typeof value.acknowledged === "boolean" && typeof value.committed === "boolean";
@@ -786,9 +788,10 @@ export async function loadPersistedSession(path: string): Promise<PersistedRevie
     (session.findingGenerationEnabled !== undefined && typeof session.findingGenerationEnabled !== "boolean") ||
     (session.dryRuns !== undefined && (!Array.isArray(session.dryRuns) || session.dryRuns.length > 32 || !session.dryRuns.every(validDryRunTrace))) ||
     (session.pullRequest !== undefined && !validPullRequest(session.pullRequest)) ||
-    (session.launchMode !== undefined && !["changes", "briefing", "tour"].includes(session.launchMode)) ||
+    (session.launchMode !== undefined && !["changes", "briefing", "tour", "visual"].includes(session.launchMode)) ||
     (session.authorIntent !== undefined && (typeof session.authorIntent !== "string" || session.authorIntent.length > 24000)) ||
-    (session.screenshots !== undefined && (!Array.isArray(session.screenshots) || session.screenshots.length > 12 || !session.screenshots.every(validScreenshot) || new Set(session.screenshots.map((shot) => shot.id)).size !== session.screenshots.length)) ||
+    (session.screenshots !== undefined && (!Array.isArray(session.screenshots) || session.screenshots.length > (session.launchMode === "visual" ? MAX_VISUAL_IMAGES : 12) || !session.screenshots.every(validScreenshot) || new Set(session.screenshots.map((shot) => shot.id)).size !== session.screenshots.length)) ||
+    (session.launchMode === "visual" ? !validVisualReview(session.visual, session.screenshots) || !session.bridgeToken || !!session.pullRequest : session.visual !== undefined) ||
     (session.mediaIncludeChangedImages !== undefined && typeof session.mediaIncludeChangedImages !== "boolean") ||
     (session.outline !== undefined && !validOutline(session.outline)) ||
     (session.selection !== undefined && !validSelection(session.selection)) ||
