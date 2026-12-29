@@ -1224,10 +1224,13 @@ function narrowFilePanelLayout() {
   return window.matchMedia("(max-width: 900px)").matches;
 }
 
+function preferredScrollBehavior() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+}
+
 function revealMobilePanel(id) {
   if (!narrowFilePanelLayout()) return;
-  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-  elements[id].scrollIntoView({ block: "start", behavior });
+  elements[id].scrollIntoView({ block: "start", behavior: preferredScrollBehavior() });
 }
 
 function setFilePanelOpen(open, { restoreFocus = false } = {}) {
@@ -5299,7 +5302,7 @@ async function focusCurrentStep() {
     ?? document.querySelector(`.diff-row[data-path="${CSS.escape(step.anchor.path)}"][data-side="${step.anchor.side}"][data-line="${step.anchor.startLine}"]`)
     ?? document.querySelector(`.markdown-source-block[data-markdown-path="${CSS.escape(step.anchor.path)}"][data-markdown-side="${step.anchor.side}"][data-source-start="${step.anchor.startLine}"]`)
     ?? document.querySelector(`.diff-file[data-path="${CSS.escape(step.anchor.path)}"]`);
-  target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  target?.scrollIntoView({ behavior: preferredScrollBehavior(), block: "center" });
 }
 
 function conversationThreads() {
