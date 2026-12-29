@@ -46,6 +46,7 @@ try {
     await page.locator('#diff-tab').click();
     await page.locator('#diff-renderer').selectOption(renderer);
     await page.locator('#briefing-tab').click();
+    await page.getByRole('button', { name: 'Full document', exact: true }).click();
     await reader.getByRole('button', { name: 'Unified', exact: true }).click();
     await page.locator('[data-briefing-section="calculation"]').click();
     await pane.getByRole('button', { name: 'Collapse evidence pane' }).click();

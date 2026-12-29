@@ -39,6 +39,69 @@ try {
   await page.getByRole('button', { name: 'Start tour', exact: true }).waitFor();
   assert.equal(await page.locator('#current-step-return').isVisible(), false);
   await page.locator('#briefing-tab').click();
+  const reader = page.locator('#briefing-view');
+  await page.locator('#new-question').click();
+  const composer = page.locator('#chat-input');
+  assert.ok(await composer.evaluate(el => el === document.activeElement));
+  assert.equal(await composer.getAttribute('placeholder'), 'Ask about this briefing…');
+  assert.equal(await composer.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+  assert.notEqual(await page.locator('#chat-form').evaluate(el => getComputedStyle(el).boxShadow), 'none');
+  await page.locator('#questions-toggle').click();
+  const next = reader.locator('[data-page-next]');
+  const back = reader.locator('[data-page-back]');
+  const current = reader.locator('.briefing-section:visible');
+  const checkPage = async id => {
+    assert.equal(await current.count(), id ? 1 : 0);
+    if (id) assert.equal(await current.getAttribute('id'), 'briefing-section-' + id);
+    assert.ok(await next.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+    assert.equal(await page.locator('#diff-panel').evaluate(el => el.scrollTop), 0);
+  };
+  for (const width of [1600, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await checkPage(null);
+    if (width <= 390) {
+      await page.locator("#mobile-tools #refresh-button").waitFor({ state: "attached" });
+      const files = await page.locator('#file-panel-toggle').boundingBox();
+      assert.ok(files && files.x >= 0 && files.x + files.width <= width);
+      await page.locator('#mobile-tools summary').click();
+      assert.ok(await page.locator('#refresh-button').isVisible());
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#mobile-tools').evaluate(el => el.open), false);
+    }
+    assert.equal(await reader.locator('.briefing-section-picker').isVisible(), width <= 900);
+    await next.click();
+    await checkPage('intent');
+    await next.click();
+    await checkPage('calculation');
+    await back.click();
+    await checkPage('intent');
+    await back.click();
+    await checkPage(null);
+    await reader.locator('[data-briefing-citation]').click();
+    await checkPage('intent');
+    await back.click();
+  }
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.locator(".actions > #refresh-button").waitFor();
+  const summary = page.locator('#briefing-outline [data-briefing-summary]');
+  await page.locator('#briefing-outline [data-briefing-section="boundaries"]').click();
+  await current.locator('.briefing-elements summary').first().click();
+  await current.locator('.briefing-elements [data-briefing-element]').first().click();
+  const cards = page.locator('#briefing-inspector [data-evidence-element]');
+  await cards.first().waitFor();
+  await reader.locator('[data-briefing-layout="split"]').click();
+  await page.locator('#briefing-inspector .briefing-diff').first().waitFor();
+  assert.equal(await page.locator('#briefing-inspector .briefing-diff-column').count(), 0);
+  assert.ok(await reader.evaluate(el => el.classList.contains('briefing-split')));
+  await next.click();
+  assert.equal(await cards.count(), 0, 'Diagram evidence belongs to its section');
+  await back.click();
+  assert.equal(await cards.count(), 0);
+  assert.equal(await current.locator('.briefing-selection').first().textContent(), '');
+  await summary.click();
+  await checkPage(null);
+  assert.equal(await summary.getAttribute('aria-current'), 'location');
+  await next.click();
   await page.locator('#briefing-view .briefing-file-link').first().click();
   await selectedTab('diff');
   await page.locator('#briefing-source-return').waitFor();
@@ -48,6 +111,7 @@ try {
   await selectedTab('briefing');
   assert.equal(await page.locator('#current-step-return').isVisible(), false);
 
+  await checkPage('intent');
   console.log('CHECK Handoff resumes the current tour stop without resetting progress');
   await handoff.click();
   await selectedTab('diff');

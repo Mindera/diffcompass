@@ -87,15 +87,16 @@ export function createBriefingCodeRenderer(onPreferenceChange) {
       entry.slot.before(entry.notice);
     }
   }
+  const entryView = entry => entry.slot.closest(".briefing-compact") ? { ...view, layout: "unified" } : view;
   function mount(entry) {
     if (!active || !entry.visible || entry.failed || entry.connection || !wantsMonaco() || !entry.slot.isConnected) return;
     const title = `Saved ${entry.evidence.excerptRows ? "excerpt" : "diff"}: ${entry.evidence.path}`;
     entry.connection = mountFrame(entry.slot, title, {
-      payload: () => ({ path: entry.evidence.path, oldPath: entry.evidence.diff?.oldPath, newPath: entry.evidence.diff?.newPath, rows: structuredClone(entry.rows), theme: theme(), view }),
+      payload: () => ({ path: entry.evidence.path, oldPath: entry.evidence.diff?.oldPath, newPath: entry.evidence.diff?.newPath, rows: structuredClone(entry.rows), theme: theme(), view: entryView(entry) }),
       ready(child) {
         present(entry);
         child.theme(theme());
-        child.view(view);
+        child.view(entryView(entry));
       },
       height(value) {
         if (!Number.isFinite(value) || value <= 0 || value > 30000) return;
@@ -176,7 +177,7 @@ export function createBriefingCodeRenderer(onPreferenceChange) {
     },
     setView(value) {
       view = value;
-      for (const entry of entries.values()) entry.connection?.child?.view(view);
+      for (const entry of entries.values()) entry.connection?.child?.view(entryView(entry));
       for (const file of fullFiles.values()) file.child?.view(view);
     },
   };
