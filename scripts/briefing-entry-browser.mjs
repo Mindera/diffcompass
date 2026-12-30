@@ -56,6 +56,47 @@ try {
     assert.ok(await next.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
     assert.equal(await page.locator('#diff-panel').evaluate(el => el.scrollTop), 0);
   };
+  console.log('CHECK Paged Briefing slides forward and backward without moving the toolbar');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const width of [1600, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const direction of ['next', 'next', 'back', 'back']) {
+      const positions = await reader.evaluate((view, direction) => {
+        const current = () => view.querySelector('.briefing-current') ?? view.querySelector('.briefing-scene');
+        const outgoing = current();
+        const start = outgoing.getBoundingClientRect();
+        view.querySelector('[data-page-' + direction + ']').click();
+        const incoming = current();
+        // Sample the actual transforms without depending on the browser's frame rate.
+        for (const card of [outgoing, incoming]) {
+          const [slide] = card.getAnimations();
+          slide.pause();
+          slide.currentTime = slide.effect.getTiming().duration / 3;
+        }
+        const from = outgoing.getBoundingClientRect(), to = incoming.getBoundingClientRect();
+        return { from: from.x - start.x, to: to.x - start.x, level: from.y === start.y && to.y === start.y,
+          inert: outgoing.inert && !incoming.inert };
+      }, direction);
+      const sign = direction === 'next' ? 1 : -1;
+      assert.ok(positions.from * sign < 0 && positions.to * sign > 0);
+      assert.ok(positions.level && positions.inert);
+      await reader.evaluate(view => {
+        for (const card of view.querySelectorAll('.briefing-section, .briefing-scene')) {
+          for (const animation of card.getAnimations()) animation.finish();
+        }
+      });
+      await reader.locator('.briefing-leaving').waitFor({ state: 'detached' });
+    }
+    await checkPage(null);
+  }
+  await reader.evaluate(view => {
+    for (const direction of ['next', 'next', 'back']) view.querySelector('[data-page-' + direction + ']').click();
+  });
+  await reader.locator('.briefing-leaving').waitFor({ state: 'detached' });
+  await checkPage('intent');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await back.click();
+  await checkPage(null);
   for (const width of [1600, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await checkPage(null);

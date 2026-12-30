@@ -1,6 +1,6 @@
 {
   "name": "diffcompass",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "private": true,
   "description": "A local, agent-led walkthrough for Git changes.",
   "license": "SEE LICENSE IN LICENSE.md",
@@ -24,6 +24,7 @@
     "test": "bun test",
     "check:change-facts": "bun scripts/check-change-facts.ts",
     "demo:motion": "bun scripts/visual-demo.ts --recordings",
+    "demo:retries": "bun scripts/retry-demo.ts",
     "demo:visual": "bun scripts/visual-demo.ts",
     "test:motion": "bun scripts/check-motion.ts",
     "test:coverage": "bun scripts/check-coverage.ts",

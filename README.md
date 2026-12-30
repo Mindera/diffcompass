@@ -1,15 +1,58 @@
 # DiffCompass
 
-[![DiffCompass demo: Briefing, guided tour, diagrams, dry runs, and findings on the bundled checkout fixture](docs/media/diffcompass-demo.gif)](docs/media/diffcompass-demo.mp4)
+Review a Git change with your agent in a local browser. Start with the diff,
+read a Briefing that connects each claim to the code, or follow a guided tour.
+For UI changes, compare screenshots or recordings and mark what needs fixing.
 
-*36-second walkthrough of the disposable checkout demo: Briefing, guided tour,
-sequence and call-flow diagrams, dry runs, and evidence-backed findings.
-[Watch the MP4 with sound](docs/media/diffcompass-demo.mp4).*
+[Website](https://mindera.github.io/diffcompass/) · [Tutorials](#tutorials) · [Install](#install) · [Update](#update) · [Run](#run) ·
+[Feature catalogue](docs/features.md) · [Development](#development)
 
-A local, agent-led review for Git changes. Choose a diff-only review, a Briefing
-that connects the outcome to its code, or a Briefing followed by a guided tour.
-Explore diagrams and diffs and ask questions about a branch or GitHub pull
-request in your browser.
+## Tutorials
+
+[Briefing · 40s](docs/media/briefing-evidence.mp4) · [Guided tour · 50s](docs/media/guided-tour.mp4) · [Visual Review · 61s](docs/media/visual-feedback.mp4)
+
+Select a screenshot to open a silent MP4 with on-screen tips. To follow along
+with the first two videos, run `bun run demo:retries` from a [source checkout](#development).
+The [retry example](examples/retries/) includes a prewritten review and an intentional bug.
+Choose **Media → Open visual review** in the same demo to try Saved Trails.
+
+### Navigate a Briefing
+
+A sync worker keeps retrying during shutdown. What makes it stop? Choose
+**Read briefing**, open **After** to inspect the timer, then select **Next**.
+Click **Waiting** in the lifecycle diagram to see the code behind that state.
+Use the outline to jump to the test, **Previous** to go back one section,
+and **Summary** to revisit the goal.
+
+[![Briefing with Waiting selected in the retry lifecycle and the abortable timer shown in Evidence](docs/images/briefing-evidence.png)](docs/media/briefing-evidence.mp4)
+
+### Trace a bug across three files
+
+Can a retry limit prevent the first sync? Choose **Open code tour**, expand
+**More detail**, then select **Read this step’s code** to compare the policy
+with the worker loop. Follow **Next** through the timer and the shutdown test.
+In **Findings**, expand **Evidence trail** to see why a blank setting slips
+past the test for a missing value.
+
+[![Guided tour showing the retry policy and worker loop together beside the explanation of the blank limit](docs/images/retry-tour.png)](docs/media/guided-tour.mp4)
+
+### Send feedback and compare recordings
+
+At 160% text size, the result clips “Explore more trails”. Mark the button
+with **Select area**, describe the fix, then choose **Send feedback**.
+The video uses a scripted response to return a corrected capture for approval.
+The [Saved Trails demo](examples/visual/README.md) needs an attached agent for corrections.
+
+Switch to **Recordings** and play both clips at half speed. At 1.2 seconds,
+the reference already offers Undo while Mirror Lake is still disappearing
+in the result. Step forward a frame and choose **Mark time** to pin feedback.
+
+[![Synchronized Saved Trails recordings at 1.2 seconds showing the delayed removal of Mirror Lake in the result](docs/images/visual-feedback.png)](docs/media/visual-feedback.mp4)
+
+For a wider overview, [watch the checkout demo with sound](docs/media/diffcompass-demo.mp4)
+or explore the website’s [interactive examples](https://mindera.github.io/diffcompass/#story).
+
+## Review options
 
 For UI work, [Visual Review](examples/visual/README.md) opens reference and
 result captures side by side. Request additional configurations, inspect the checks
@@ -33,11 +76,6 @@ focus. The theme leaves the reference and result captures unchanged.
 Pull request integration is officially supported and tested only with GitHub.
 GitLab, Bitbucket, and other hosting providers have not been tested and are not
 officially supported.
-
-[Website](https://mindera.github.io/diffcompass/) · [Briefing](#narrative-briefing) · [Install](#install) · [Update](#update) · [Run](#run) ·
-[Feature catalogue](docs/features.md) · [Development](#development)
-
-![Briefing reader showing the change outcome, section outline, and a focused code diff](docs/images/briefing.png)
 
 Explore the **[feature catalogue](docs/features.md)** directly on GitHub for
 features, entry points, and screenshots. Prefer the interactive version? Open the
@@ -111,7 +149,7 @@ export an offline HTML reader with its diagrams and saved evidence.
 See the [Briefing guide](docs/briefing.md) for saved reading state, regeneration,
 source validation, mobile behavior, and export details.
 
-*Screenshots use the disposable checkout demo with prewritten review content.*
+*The screenshots in this section use the checkout demo with prewritten review content.*
 
 ## Install
 
@@ -286,8 +324,7 @@ review without regenerating its completed briefing.
 
 ![Current guided tour highlighting a demo change with its explanation and tour navigation](docs/images/guided-tour.png)
 
-*Screenshots show the current UI with the disposable checkout demo; its sample
-review content is prewritten.*
+*This screenshot shows the checkout demo with prewritten review content.*
 
 The browser runs locally on `127.0.0.1`. Keep the tokenized review URL private.
 See `diffcompass --help` for launch options and the

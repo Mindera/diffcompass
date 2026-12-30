@@ -106,6 +106,7 @@
     animation: briefing-rise 500ms 120ms cubic-bezier(.2,.75,.25,1) backwards;
     transition: opacity .32s, transform .32s, visibility .32s;
   }
+  .briefing-visited :is(.briefing-preview, .briefing-summary) { animation: none; }
   .briefing-outline nav button, .briefing-citation { transition: background-color 150ms, color 150ms, border-color 150ms; }
 }
 @keyframes briefing-rise { from { opacity: 0; transform: translateY(16px) scale(.98); filter: blur(4px); } }
@@ -328,7 +329,7 @@ html.map-pane-resizing iframe { pointer-events: none !important; }
   height: 100%; padding: 0 20px; display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  column-gap: 10px; overflow: hidden;
+  column-gap: 10px; overflow: clip;
 }
 .briefing-paged > .briefing-preparation { grid-column: 1 / -1; grid-row: 1; max-height: 22dvh; overflow: auto; }
 .briefing-paged > .briefing-reader-tools {
@@ -336,10 +337,11 @@ html.map-pane-resizing iframe { pointer-events: none !important; }
   align-items: center; justify-content: flex-end;
 }
 .briefing-paged [data-briefing-mode] { order: 1; }
-.briefing-paged.briefing-at-start :is(.briefing-code-controls, [data-briefing-wide]),
+/* Reserve wrapped toolbar rows so the cover and sections slide at the same height. */
+.briefing-paged.briefing-at-start :is(.briefing-code-controls, [data-briefing-wide]) { visibility: hidden; }
 .briefing-paged .briefing-continue, .briefing-paged .briefing-tour p,
-.briefing-paged:not(.briefing-at-start) > :is(.briefing-scene, .briefing-heading),
-.briefing-paged .briefing-section:not(.briefing-current) { display: none; }
+.briefing-paged:not(.briefing-at-start) > :is(.briefing-scene, .briefing-heading):not(.briefing-leaving),
+.briefing-paged .briefing-section:not(.briefing-current, .briefing-leaving) { display: none; }
 .briefing-paged > :is(.briefing-scene, .briefing-heading, .briefing-section) {
   grid-column: 1 / -1; grid-row: 3; min-width: 0; min-height: 0; margin: 0;
   overflow: auto; overscroll-behavior: contain;
@@ -358,9 +360,6 @@ html.map-pane-resizing iframe { pointer-events: none !important; }
 .briefing-paged :is(.briefing-pager,.briefing-tour) button { font-size: 13px; min-height: 38px; }
 .briefing-paged .briefing-tour button { padding-inline: 4px; border: 0; color: var(--accent-strong); }
 .briefing-paged .briefing-pager button { min-width: 90px; }
-@media (prefers-reduced-motion: no-preference) {
-  .briefing-paged .briefing-current { animation: briefing-enter 160ms ease-out; }
-}
 @media (max-width: 900px) {
   .briefing-view.briefing-paged { padding: 0 12px; }
   .briefing-paged .briefing-pager { padding: 6px 0; }

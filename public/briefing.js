@@ -12,6 +12,7 @@ function createBriefingReader(options) {
   let narrativeEvidence = [];
   // null is the continuous document, "summary" is the opening page.
   let pageId = null;
+  let finishSlide;
   const paged = () => view.classList.contains("briefing-paged");
   const comparisons = new Map();
   let document = null, session = null, rendered = null, active = false, inspection = null, selected = null, attachments = [], generation = 0, anchor = null;
@@ -213,6 +214,7 @@ function createBriefingReader(options) {
     const progress = preparation && (failed || preparation.steps === "pending" || preparation.findings === "pending") ? `<aside role="status" class="briefing-preparation">${preparation.steps === "pending" ? `<p>Preparing tour steps in the background.${nextDocument ? ' The briefing is ready to read.' : ''}</p>` : ''}${preparation.findings === "pending" ? '<p>Findings audit pending.</p>' : ''}${["briefing", "steps", "findings"].filter(part => preparation[part] === "failed").map(part => `<p>${esc(part)} preparation failed: ${esc(preparation[`${part}Error`] ?? "Retry to continue.")}</p>`).join("")}${failed && options.onRetry ? '<button type="button" class="button secondary" data-briefing-retry>Retry preparation</button>' : ''}</aside>` : "";
     const identity = `${nextDocument ? `${nextDocument.id}:${nextDocument.fingerprint}:${Boolean(nextDocument.outdated)}` : value?.outline ? "legacy" : "empty"}:${hasTour}:${JSON.stringify(preparation)}`;
     if (identity === rendered) { session = value; document = nextDocument; renderChips(); return; }
+    finishSlide?.();
     rememberAnchor(); saveReadingState();
     const sameDocument = document?.id === nextDocument?.id && document?.fingerprint === nextDocument?.fingerprint;
     session = value; document = nextDocument;
@@ -306,8 +308,29 @@ function createBriefingReader(options) {
       </div>
     </div>`;
   }
+  function slidePage(from, to, forward) {
+    // Both cards share one grid cell. Only the destination is interactive.
+    from.classList.add("briefing-leaving");
+    from.inert = true;
+    const left = "translateX(calc(-100% - 24px))";
+    const right = "translateX(calc(100% + 24px))";
+    const timing = { duration: 320, easing: "cubic-bezier(.22,.7,.25,1)", fill: "both" };
+    const exit = from.animate({ transform: ["none", forward ? left : right] }, timing);
+    const enter = to.animate({ transform: [forward ? right : left, "none"] }, timing);
+    finishSlide = enter.onfinish = () => {
+      enter.onfinish = null;
+      enter.cancel();
+      exit.cancel();
+      from.classList.remove("briefing-leaving");
+      from.inert = false;
+      finishSlide = null;
+    };
+  }
   function showPage(id, navigate = true) {
+    finishSlide?.();
     const sections = [...view.querySelectorAll(".briefing-section")];
+    const previous = sections.findIndex(section => section.id === pageId);
+    const animate = navigate && paged() && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     const index = sections.findIndex(section => section.id === id);
     const summary = index < 0;
     pageId = summary ? "summary" : id;
@@ -330,6 +353,11 @@ function createBriefingReader(options) {
       scroll.scrollTop = 0;
       if (!summary) sections[index].scrollTop = 0;
       saveReadingState();
+    }
+    if (animate && previous !== index) {
+      const cover = view.querySelector(":scope > :is(.briefing-scene, .briefing-heading)");
+      cover.classList.add("briefing-visited");
+      slidePage(sections[previous] ?? cover, sections[index] ?? cover, index > previous);
     }
     updateOutline();
   }
@@ -947,6 +975,7 @@ function createBriefingReader(options) {
       } else {
         userNavigation();
         const target = pageId;
+        finishSlide?.();
         pageId = null;
         view.classList.remove("briefing-paged", "briefing-at-start");
         el.textContent = "Pages";

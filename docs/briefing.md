@@ -13,6 +13,12 @@ headings are short labels. Each section opens with its main point. For a lookup
 table, the excerpt shows the individual cases. The prose explains what callers
 receive or why a particular case changes their behavior.
 
+In **Pages**, choose **Read briefing** to move from the summary to the first
+card. **Next** slides the current card left and **Previous** slides it right.
+Jump directly to a section using the outline or the section menu on a phone.
+If your device requests reduced motion, cards change instantly. Choose
+**Full document** to scroll through all sections together.
+
 Code appears as focused before-and-after diffs alongside the prose it supports, starting
 in the opening section for code changes. When a passage cites both versions of a
 Markdown excerpt, the reader shows one diff. Select a line range to open the saved

@@ -1,6 +1,6 @@
 # Roadmap
 
-Canonical delivery state for v2.9.0, including the v2.1.0 feature baseline
+Canonical delivery state for v2.9.1, including the v2.1.0 feature baseline
 and the changes below.
 [README](README.md#run) gives entry points,
 [the feature catalogue](docs/features.md) describes them, and
@@ -10,11 +10,19 @@ retains earlier milestones.
 
 ## Released baseline
 
-The latest release is [v2.9.0](https://github.com/Mindera/diffcompass/releases/tag/v2.9.0).
+The latest release is [v2.9.1](https://github.com/Mindera/diffcompass/releases/tag/v2.9.1).
 The additions below are included. Tours, text/word diffs, Symbol Peek,
 conversations, findings, checkpoints, exports, dry runs, Archify maps and blast
 radius are already released. Static maps are not execution traces; dry runs
 are simulations.
+
+## Released in v2.9.1
+
+- **Briefing cards slide as you navigate.** Next moves the card left and
+  Previous moves it right. With reduced motion enabled, cards switch instantly.
+- Watch the new Briefing, guided tour and Visual Review tutorials in the README.
+  From a source checkout, run `bun run demo:retries` to trace a retry bug and
+  open the Saved Trails comparison from Media.
 
 ## Released in v2.9.0
 
