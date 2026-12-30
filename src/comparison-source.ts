@@ -1,5 +1,5 @@
 import { runProcess } from "./process.ts";
-import { parseUnifiedDiff } from "./diff.ts";
+import { DIFF_PREFIXES, parseUnifiedDiff } from "./diff.ts";
 import type { GitComparison } from "./types.ts";
 
 /** Read only immutable comparison objects, including captured working-tree reviews. */
@@ -34,7 +34,7 @@ export async function validateCapturedFileDiff(comparison: GitComparison, path: 
   const file = comparison.files.find((entry) => entry.path === path);
   if (!file || !comparison.sourceTree || !/^[a-f0-9]{40,64}$/.test(comparison.mergeBase) || !/^[a-f0-9]{40,64}$/.test(comparison.sourceTree)) throw new Error("Captured comparison identity is unavailable.");
   const paths = [...new Set([file.oldPath, file.newPath].filter((value): value is string => Boolean(value)))];
-  const result = await runProcess(["git", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", "--unified=0", comparison.mergeBase, comparison.sourceTree, "--", ...paths], comparison.repositoryRoot, [0], { timeoutMs: 5_000 });
+  const result = await runProcess(["git", "diff", ...DIFF_PREFIXES, "--no-ext-diff", "--no-textconv", "--no-color", "--find-renames", "--unified=0", comparison.mergeBase, comparison.sourceTree, "--", ...paths], comparison.repositoryRoot, [0], { timeoutMs: 5_000 });
   const captured = parseUnifiedDiff(result.stdout).find((entry) => entry.path === path);
   const changes = (entry: typeof file) => entry.hunks.flatMap((hunk) => hunk.rows.filter((row, index, rows) => row.kind === "addition" || row.kind === "deletion" || (row.kind === "meta" && ["addition", "deletion"].includes(rows[index - 1]?.kind ?? ""))).map((row) => [row.kind, row.oldLine, row.newLine, row.content]));
   if (!captured || captured.oldPath !== file.oldPath || captured.newPath !== file.newPath || captured.status !== file.status || JSON.stringify(changes(captured)) !== JSON.stringify(changes(file))) throw new Error("The saved diff does not contain the exact captured file changes. Refresh the review before analysing syntax.");

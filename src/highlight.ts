@@ -16,7 +16,7 @@ export interface HighlightGroup {
 }
 
 const LANGUAGES: BuiltinLanguage[] = [
-  "bash", "c", "cpp", "csharp", "css", "dart", "diff", "dockerfile", "go", "groovy", "html",
+  "bash", "c", "cpp", "csharp", "css", "dart", "diff", "dockerfile", "erb", "go", "groovy", "html",
   "java", "javascript", "json", "jsonc", "jsx", "kotlin", "make", "markdown", "php",
   "properties", "python", "ruby", "rust", "scss", "shellscript", "sql", "swift", "toml", "tsx",
   "typescript", "vue", "xml", "yaml", "zsh",
@@ -24,7 +24,7 @@ const LANGUAGES: BuiltinLanguage[] = [
 
 const EXTENSIONS: Record<string, BuiltinLanguage> = {
   bash: "bash", c: "c", cc: "cpp", cpp: "cpp", cs: "csharp", css: "css", dart: "dart", diff: "diff",
-  go: "go", gradle: "groovy", groovy: "groovy", h: "c", hpp: "cpp", htm: "html", html: "html",
+  erb: "erb", go: "go", gradle: "groovy", groovy: "groovy", h: "c", hpp: "cpp", htm: "html", html: "html",
   java: "java", js: "javascript", json: "json", jsonc: "jsonc", jsx: "jsx", kt: "kotlin", kts: "kotlin",
   md: "markdown", mjs: "javascript", php: "php", plist: "xml", properties: "properties", py: "python",
   rb: "ruby", rs: "rust", scss: "scss", sh: "shellscript", sql: "sql", swift: "swift", toml: "toml",

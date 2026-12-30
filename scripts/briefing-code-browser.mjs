@@ -66,6 +66,7 @@ try {
   await page.locator('#diff-tab').click();
   await page.locator('[data-diff-layout="unified"]').click();
   await page.locator('#briefing-tab').click();
+  await page.getByRole('button', { name: 'Full document', exact: true }).click();
   await source.locator('code span[style]').first().waitFor();
   const group = reader.locator('#briefing-section-cited-ranges');
   const documentary = reader.locator('#briefing-section-doc-change .briefing-excerpt');

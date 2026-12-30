@@ -158,6 +158,7 @@ const elements = Object.fromEntries(
     "workspace", "repository-label", "comparison-label", "file-count", "file-tree", "file-panel", "file-panel-toggle", "file-panel-close", "file-panel-collapse", "file-panel-backdrop", "file-resizer", "agent-panel", "agent-panel-collapse", "agent-resizer", "diff-panel", "diff", "empty-diff", "diff-view", "symbol-peek-panel", "symbol-peek-title", "symbol-peek-close", "symbol-peek-trail", "symbol-peek-form", "symbol-peek-input", "symbol-peek-status", "symbol-peek-result", "symbol-peek-open", "review-overview", "tour-overview", "tour-mode-toggle", "current-step-return", "review-overview-title", "review-overview-summary", "pull-request-description", "pull-request-description-body", "call-flows-view", "call-flows", "call-flows-empty", "call-flows-tab", "regenerate-call-flows", "sequence-view", "architecture", "architecture-content", "flows", "flows-empty", "diff-tab", "sequence-tab", "findings-tab", "findings-tab-count", "findings-view", "findings-back", "all-findings-empty", "all-findings-list", "activity-tab", "activity-tab-count", "activity-view", "activity-empty", "activity-list", "screenshots-tab", "screenshots-tab-count", "screenshots-view", "screenshots", "pull-request-tab", "pull-request-view", "pull-request-content", "connection-banner", "diff-search", "status-filter", "review-filter", "test-files-filter", "tree-mode", "diff-layout", "filter-summary",
     "settings-menu", "prefetch-steps", "theme-select", "syntax-theme-select", "update-button", "update-label", "sessions-button", "sessions-dialog", "close-sessions", "show-archived-sessions", "sessions-list", "about-button", "about-dialog", "about-details", "close-about", "export-menu", "refresh-button", "close-button", "close-review-button", "feedback-button", "approve-comments-button", "review-decision-dialog", "review-decision-form", "review-decision-eyebrow", "review-decision-title", "review-decision-description", "review-decision-note", "cancel-review-decision", "submit-review-decision", "closed-banner", "closed-banner-message", "cancel-auto-close", "tour-empty", "tour-empty-title", "tour-empty-description", "agent-config", "tour-active", "start-tour", "include-architecture", "include-call-flows", "include-flows", "include-findings",
     "step-count", "progress-value", "phase-count", "phase-title", "phase-summary", "phase-files-details", "phase-files-count", "phase-files", "phase-finding-drawer", "phase-finding-count", "phase-finding-list", "step-anchor", "step-title", "step-objective", "step-discussion", "step-discussion-scope", "comment-stop", "step-comment-form", "step-comment-input", "cancel-step-comment", "tour-scroll", "planning-activity", "planning-activity-body", "planning-notes", "planning-note-list",
+    "focus-segments", "focus-count", "focus-phase", "focus-next", "focus-findings", "tour-details-toggle",
     "shortcut-help-dialog", "shortcut-help-title", "shortcuts-button", "close-shortcut-help", "focus-mode-toggle",
     "adaptive-view", "adaptive-diagrams", "adaptive-empty", "adaptive-tab", "include-adaptive-diagrams", "dry-runs-view", "dry-runs", "dry-runs-tab", "archify-view", "archify-tab", "archify-empty", "archify-select", "archify-picker-count", "archify-artifacts", "include-archify",
     "step-explanation", "step-status", "agent-activity", "agent-activity-title", "agent-activity-body", "reviewer-task-assessment-status", "reviewer-task-assessment-status-title", "reviewer-task-assessment-status-body", "view-reviewer-task-assessment", "previous-step", "next-step", "chat-messages", "chat-form", "chat-input",
@@ -993,6 +994,7 @@ function setBusy(busy, label = "Working…") {
   elements["chat-form"].querySelector("button").disabled = busy || !reviewIsOpen();
   syncBriefingPreferenceControls();
   const showStatus = busy && !elements["tour-active"].classList.contains("hidden");
+  elements["tour-active"].toggleAttribute("data-navigating", showStatus && Boolean(state.navigationDirection));
   elements["step-status"].textContent = showStatus ? label : "";
   elements["step-status"].classList.toggle("hidden", !showStatus);
   renderAgentActivity();
@@ -1194,8 +1196,11 @@ function renderFocusMode() {
 async function toggleFocusMode() {
   state.focusMode = !state.focusMode;
   renderFocusMode();
-  if (state.focusMode && state.tourMode) await focusCurrentStep();
-  else elements["focus-mode-toggle"].focus({ preventScroll: true });
+  if (state.focusMode && state.tourMode) {
+    setTourDetails(false);
+    selectAgentPane("tour");
+    await focusCurrentStep();
+  } else elements["focus-mode-toggle"].focus({ preventScroll: true });
 }
 
 function openShortcutHelp() {
@@ -1224,10 +1229,13 @@ function narrowFilePanelLayout() {
   return window.matchMedia("(max-width: 900px)").matches;
 }
 
+function preferredScrollBehavior() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+}
+
 function revealMobilePanel(id) {
   if (!narrowFilePanelLayout()) return;
-  const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-  elements[id].scrollIntoView({ block: "start", behavior });
+  elements[id].scrollIntoView({ block: "start", behavior: preferredScrollBehavior() });
 }
 
 function setFilePanelOpen(open, { restoreFocus = false } = {}) {
@@ -3000,7 +3008,9 @@ function renderFindings() {
   const phase = currentPhase();
   const stepFindings = findings.filter((finding) => finding.stepId === step?.id);
   const phaseFindings = findings.filter((finding) => finding.phaseId === phase?.id && !finding.stepId);
-  elements["finding-count"].textContent = String(stepFindings.filter((finding) => finding.status === "open").length);
+  const openCount = stepFindings.filter((finding) => finding.status === "open").length;
+  elements["finding-count"].textContent = String(openCount);
+  elements["focus-findings"].textContent = openCount ? ` · ${openCount} ${openCount === 1 ? "finding" : "findings"}` : "";
   elements["finding-list"].innerHTML = findingCards(stepFindings);
   elements["finding-drawer"].classList.toggle("hidden", stepFindings.length === 0);
   elements["phase-finding-count"].textContent = String(phaseFindings.filter((finding) => finding.status === "open").length);
@@ -5271,7 +5281,7 @@ function updateCurrentStepReturnVisibility() {
     button.classList.remove("hidden");
     return;
   }
-  const target = elements.diff.querySelector(".tour-code-note.active")
+  const target = visibleTourNote()
     ?? elements.diff.querySelector(".diff-row.tour-anchor, .markdown-source-block.tour-anchor");
   if (state.monacoRenderer?.owns(currentStep().anchor.path)) {
     button.classList.toggle("hidden", state.monacoRenderer.isStepVisible(currentStep()));
@@ -5305,6 +5315,11 @@ function updateBriefingSourceReturnVisibility() {
   const bounds = elements["diff-panel"].getBoundingClientRect();
   button.style.right = `${Math.max(12, window.innerWidth - bounds.right + 14)}px`;
   button.style.bottom = `${Math.max(58, window.innerHeight - Math.min(window.innerHeight, bounds.bottom) + 58)}px`;
+}
+
+function visibleTourNote() {
+  const note = document.querySelector(".tour-code-note.active");
+  return note?.getClientRects().length ? note : null;
 }
 
 function renderTourAnnotation() {
@@ -5358,11 +5373,11 @@ async function focusCurrentStep() {
   revealMobilePanel("diff-panel");
   if (state.monacoRenderer?.owns(step.anchor.path) && await state.monacoRenderer.focusTour(step)) return;
   if (state.monacoRenderer?.hasDraft()) return;
-  const target = document.querySelector(".tour-code-note.active")
+  const target = visibleTourNote()
     ?? document.querySelector(`.diff-row[data-path="${CSS.escape(step.anchor.path)}"][data-side="${step.anchor.side}"][data-line="${step.anchor.startLine}"]`)
     ?? document.querySelector(`.markdown-source-block[data-markdown-path="${CSS.escape(step.anchor.path)}"][data-markdown-side="${step.anchor.side}"][data-source-start="${step.anchor.startLine}"]`)
     ?? document.querySelector(`.diff-file[data-path="${CSS.escape(step.anchor.path)}"]`);
-  target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  target?.scrollIntoView({ behavior: preferredScrollBehavior(), block: "center" });
 }
 
 function conversationThreads() {
@@ -5394,6 +5409,10 @@ function renderQuestionLayout() {
   const briefing = state.activeTab === "briefing";
   const selected = state.agentPane ?? "tour";
   const open = briefing ? state.questionsOpen : selected === "questions";
+  if (!state.dryRunQuestionContext || briefing) {
+    elements["chat-input"].placeholder = state.activeThreadId ? "Follow up on this conversation…"
+      : briefing ? "Ask about this briefing…" : "Ask about this review or selected code…";
+  }
   const panes = { tour: "agent-tour-pane", questions: "questions-pane", comments: "comment-drawer" };
   for (const [name, id] of Object.entries(panes)) {
     const active = name === selected;
@@ -5415,7 +5434,6 @@ function openConversation(id = null) {
   elements["chat-input"].value = draft?.body ?? "";
   state.selectedLine = id ? null : draft?.line ?? null;
   state.questionContextPaths = new Set(id ? [] : draft?.contextPaths ?? []);
-  elements["chat-input"].placeholder = id ? "Follow up on this conversation…" : "Ask about this review or selected code…";
   state.questionsOpen = true;
   selectAgentPane("questions");
   renderMessages();
@@ -5564,6 +5582,38 @@ function revealAgentAnswer(questionId) {
   if (target > scroll.scrollTop) scroll.scrollTo({ top: target, behavior: "smooth" });
 }
 
+function setTourDetails(expanded) {
+  const button = elements["tour-details-toggle"];
+  button.setAttribute("aria-expanded", String(expanded));
+  button.firstElementChild.textContent = expanded ? "Hide details" : "Tour details";
+  elements["tour-scroll"].scrollTop = 0;
+  scheduleCurrentStepReturnUpdate();
+}
+
+function renderFocusCard(steps, index, phaseIndex, phase) {
+  const segments = elements["focus-segments"];
+  const changed = segments.dataset.step !== steps[index].id;
+  segments.dataset.step = steps[index].id;
+  if (changed && compactTour) {
+    setTourDetails(false);
+    if (window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      const content = elements["tour-scroll"].querySelector(".step-card");
+      content.getAnimations().forEach(animation => animation.cancel());
+      content.animate({ opacity: [0.55, 1] }, { duration: 150, easing: "ease-out" });
+    }
+  }
+  // Keep the strip bounded on long tours, with the current stop in view.
+  const start = Math.min(Math.max(0, index - 5), Math.max(0, steps.length - 12));
+  segments.replaceChildren(...steps.slice(start, start + 12).map((_, offset) => {
+    const segment = document.createElement("i");
+    segment.className = start + offset === index ? "current" : start + offset < index ? "done" : "";
+    return segment;
+  }));
+  elements["focus-count"].textContent = `Stop ${index + 1} of ${steps.length}`;
+  elements["focus-phase"].textContent = `Phase ${phaseIndex + 1} · ${phase.title}`;
+  elements["focus-next"].textContent = steps[index + 1]?.title ?? "";
+}
+
 function renderTour() {
   const { outline, currentStepIndex } = state.session;
   renderReviewOverview();
@@ -5573,6 +5623,7 @@ function renderTour() {
   const planning = state.session.tourState === "planning" || preparation?.steps === "pending";
   elements["tour-empty"].classList.toggle("hidden", active);
   elements["tour-active"].classList.toggle("hidden", !active);
+  elements["tour-active"].classList.toggle("guided", active && state.tourMode);
   renderMessages();
   if (!active) {
     elements["tour-empty-title"].textContent = planning ? "Planning your tour" : "Walk through this change";
@@ -5602,6 +5653,7 @@ function renderTour() {
   const phase = outline.phases.find((candidate) => candidate.steps.some((item) => item.id === step.id));
   const phaseIndex = outline.phases.indexOf(phase);
   const stopInPhase = phase.steps.findIndex((candidate) => candidate.id === step.id);
+  renderFocusCard(steps, currentStepIndex, phaseIndex, phase);
   elements["step-count"].textContent = `Phase ${phaseIndex + 1} of ${outline.phases.length}: Stop ${stopInPhase + 1} of ${phase.steps.length} (Step ${currentStepIndex + 1})`;
   elements["progress-value"].value = ((currentStepIndex + 1) / steps.length) * 100;
   elements["phase-count"].textContent = `Phase ${phaseIndex + 1}`;
@@ -6824,7 +6876,6 @@ async function askAgent(event) {
   state.questionsOpen = true;
   state.agentPane = "questions";
   state.dryRunQuestionContext = null;
-  elements["chat-input"].placeholder = "Ask about this review";
   // Each request owns its captured location. Clear the draft now instead of
   // clearing whichever line a later queued question selected.
   clearSelectedLine();
@@ -7353,6 +7404,36 @@ elements["revision-history"].addEventListener("click", (event) => {
     void deleteCheckpoint(checkpoint);
   }
 });
+// Move the original controls so disabled states and keyboard handlers stay in sync.
+const mobileTools = document.getElementById("mobile-tools");
+const compactHeader = matchMedia("(max-width: 620px)");
+const headerTools = ["update-button", "refresh-button", "checkpoint-button", "shortcuts-button"].map(id => {
+  const button = elements[id];
+  const home = document.createComment(id);
+  button.before(home);
+  return { button, home };
+});
+function arrangeHeaderTools() {
+  mobileTools.open = false;
+  for (const { button, home } of headerTools) {
+    if (compactHeader.matches) mobileTools.querySelector(".mobile-tool-list").append(button);
+    else home.after(button);
+  }
+}
+compactHeader.addEventListener("change", arrangeHeaderTools);
+arrangeHeaderTools();
+mobileTools.addEventListener("click", event => {
+  if (event.target.closest("button")) {
+    mobileTools.open = false;
+    mobileTools.querySelector("summary").focus();
+  }
+});
+mobileTools.addEventListener("keydown", event => {
+  if (event.key === "Escape" && mobileTools.open) {
+    mobileTools.open = false;
+    mobileTools.querySelector("summary").focus();
+  }
+});
 const reviewActions = document.getElementById("review-actions");
 const reviewActionsToggle = document.getElementById("review-actions-toggle");
 function setReviewActionsOpen(open) {
@@ -7388,6 +7469,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 document.addEventListener("pointerdown", (event) => {
+  if (!mobileTools.contains(event.target)) mobileTools.open = false;
   if (!reviewActions.contains(event.target)) setReviewActionsOpen(false);
   if (elements["settings-menu"].open && !elements["settings-menu"].contains(event.target)) {
     elements["settings-menu"].open = false;
@@ -7772,6 +7854,9 @@ elements["close-sessions"].addEventListener("click", () => elements["sessions-di
 elements["show-archived-sessions"].addEventListener("change", loadSessions);
 elements["about-button"].addEventListener("click", () => void openAboutDialog());
 elements["close-about"].addEventListener("click", () => elements["about-dialog"].close());
+elements["tour-details-toggle"].addEventListener("click", () => {
+  setTourDetails(elements["tour-details-toggle"].getAttribute("aria-expanded") !== "true");
+});
 elements["focus-mode-toggle"].addEventListener("click", () => void toggleFocusMode());
 elements["shortcuts-button"].addEventListener("click", openShortcutHelp);
 elements["close-shortcut-help"].addEventListener("click", () => elements["shortcut-help-dialog"].close());
@@ -8593,13 +8678,47 @@ document.getElementById("tour-reading-return").addEventListener("click", async (
   tourReading.showCode(); renderActiveTab();
 });
 
+// The card can disappear on resize or when another review pane opens.
+// Keep iframe annotations in sync with the actual layout.
+let compactTour = false;
+new ResizeObserver(([entry]) => {
+  const visible = entry.contentRect.width > 0;
+  if (visible === compactTour) return;
+  compactTour = visible;
+  scheduleCurrentStepReturnUpdate();
+  state.monacoRenderer?.sync();
+}).observe(elements["focus-segments"]);
+
+// Keep a visible stop in a shrinking diff viewport without pulling readers back
+// if they deliberately scrolled to another file.
+let lastDiffHeight = 0;
+new ResizeObserver(([entry]) => {
+  const panel = entry.target;
+  const previous = lastDiffHeight;
+  lastDiffHeight = panel.clientHeight;
+  if (!compactTour || previous <= lastDiffHeight) return;
+  const step = currentStep();
+  if (!step || tourReading?.active()) return;
+  const first = elements.diff.querySelector(".tour-anchor-start");
+  const bounds = state.monacoRenderer?.owns(step.anchor.path)
+    ? state.monacoRenderer.stepBounds(step)
+    : first && { top: first.getBoundingClientRect().top,
+      bottom: (elements.diff.querySelector(".tour-anchor-end") ?? first).getBoundingClientRect().bottom };
+  const rect = panel.getBoundingClientRect();
+  if (!bounds || bounds.top >= rect.top + previous || bounds.bottom <= rect.bottom) return;
+  const toolbar = panel.querySelector(".diff-toolbar");
+  const header = (getComputedStyle(toolbar).position === "sticky" ? toolbar.offsetHeight : 0)
+    + (panel.querySelector(".diff-file-header, .monaco-file-header")?.offsetHeight ?? 0);
+  panel.scrollTop += Math.min(bounds.bottom - rect.bottom + 8, Math.max(0, bounds.top - rect.top - header - 8));
+}).observe(elements["diff-panel"]);
+
 state.monacoRenderer = createMonacoRenderer({
   container: elements.diff, controls: document.querySelector(".diff-view-controls"), token: state.apiToken,
   snapshot: () => ({
     activeTab: state.activeTab,
     session: state.session, collapsed: [...state.collapsedFiles], layout: state.diffLayout, wrap: state.diffWrap === "wrap",
     markers: state.showDiffMarkers, light: document.documentElement.dataset.theme === "light", syntaxTheme: state.syntaxTheme,
-    step: state.tourMode ? currentStep() : null, steps: state.tourMode ? currentPhase()?.steps ?? [] : [],
+    compactTour, step: state.tourMode ? currentStep() : null, steps: state.tourMode ? currentPhase()?.steps ?? [] : [],
   }),
   render() { if (state.session) { renderDiff(state.renderedDiffFiles, currentDiffRenderOptions()); renderComments(); renderFindings(); renderTourAnnotation(); } },
   actions: {

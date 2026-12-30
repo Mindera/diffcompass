@@ -286,6 +286,7 @@ button { color: inherit; }
 .muted { color: var(--muted); }
 .actions { justify-content: flex-end; gap: 5px; }
 .actions > * { flex: 0 0 auto; }
+.mobile-tools { display: none; }
 .review-options { display: flex; gap: 5px; }
 .review-actions-toggle { display: none; }
 .file-panel-toggle, .file-panel-close, .file-panel-backdrop { display: none; }
@@ -1285,6 +1286,193 @@ kbd { display: inline-block; min-width: 1.5em; border: 1px solid var(--border-ho
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .tour-controls { flex: 0 0 auto; padding: 10px 12px 12px; border-top: 1px solid var(--border); background: var(--surface-control); }
 .nav-buttons { justify-content: space-between; margin-bottom: 8px; }
+@keyframes focus-loading { from { visibility: hidden; } to { visibility: visible; } }
+
+/* Guided Focus keeps the existing tour controls and a separate scroll area for code. */
+.focus-header, .focus-preview, #focus-phase, #tour-details-toggle { display: none; }
+@media (max-width: 900px) {
+  .focus-mode .topbar { grid-template-rows: auto; }
+  .focus-mode .file-panel-toggle { display: none; }
+}
+@media (min-height: 580px), (max-width: 900px) {
+  .focus-mode .workspace:has(#diff-view:not(.hidden)):has(.guided):not(.agent-pane-collapsed) {
+    #focus-findings { color: var(--warning); white-space: pre; }
+    #tour-details-toggle[aria-expanded="true"] #focus-findings { display: none; }
+
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    background: var(--background);
+    --reading-width: 1120px;
+    .diff-panel, .agent-panel { width: min(100%, var(--reading-width)); justify-self: center; }
+    #diff-panel { scroll-padding-bottom: 0; }
+    #diff-panel #diff { padding-bottom: 12px; }
+    .agent-panel { border: 0; background: transparent; padding: 0 16px 16px; }
+    .agent-heading, .agent-resizer, .tour-progress { display: none; }
+    .agent-panel:has(#tour-details-toggle[aria-expanded="false"]) {
+      .tour-scroll > :not(.step-card),
+      .step-card > :not(#focus-phase, #step-title, #step-explanation, #step-detail, #step-notes, #step-status, #step-freshness) { display: none; }
+    }
+    .agent-panel:has(#tour-details-toggle[aria-expanded="true"]) {
+      .tour-scroll { height: auto; max-height: min(42dvh, 480px); }
+      #focus-phase { display: none; }
+      .step-card { display: block; }
+      #tour-step-code { margin-top: 10px; }
+    }
+    .agent-tour-pane { flex: auto; }
+    .agent-pane-switch { position: absolute; top: 5px; right: 16px; border: 0; padding: 0; }
+    .agent-pane-switch button { min-height: 32px; flex: auto; padding: 4px 10px; }
+    .tour-active { flex: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; gap: 9px; overflow: visible; }
+    .focus-header, .focus-progress, #focus-segments, .tour-controls, .focus-preview { display: flex; align-items: center; }
+    .focus-header { margin-bottom: 9px; border: 0; padding: 5px 0 0; min-height: 37px; }
+    .agent-panel:has(.agent-tour-pane:not(.hidden)) #tour-details-toggle { display: inline-flex; }
+    #tour-details-toggle {
+      align-items: center; margin-left: 18px; min-height: 30px; padding: 4px 6px;
+      background: transparent; border: 0; border-radius: 6px; cursor: pointer;
+      color: var(--accent-strong); font-size: 13px; font-weight: 600;
+    }
+    #tour-details-toggle::before {
+      content: ""; margin-right: 6px; border-block: .34em solid transparent;
+      border-left: .55em solid currentColor;
+    }
+    #tour-details-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+    #tour-details-toggle:is(:hover, :focus-visible) { background: var(--accent-soft); }
+    .focus-progress { gap: 12px; color: var(--text-soft); font: 12px ui-monospace, monospace; }
+    #focus-segments { gap: 5px; }
+    #focus-segments i { width: min(1.7vw, 23px); height: 4px; background: var(--border); border-radius: 4px; }
+    #focus-segments .done { background: color-mix(in srgb, var(--accent) 50%, var(--panel)); }
+    #focus-segments .current { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    /* Keep the diff viewport steady as explanations and disclosures change. */
+    .tour-scroll {
+      height: 154px; padding: 14px 18px; border-radius: 12px;
+      border: 1px solid color-mix(in srgb, var(--accent) 72%, var(--panel));
+      background: color-mix(in srgb, var(--panel) 91%, var(--accent));
+      box-shadow: 0 0 0 4px var(--accent-soft);
+    }
+    .step-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; border: 0; padding: 0; overflow-wrap: anywhere; }
+    .step-card > :not(#focus-phase, #step-freshness) { grid-column: 1 / -1; }
+    #focus-phase, .focus-preview span {
+      display: block; color: var(--accent-strong); font: 600 11px/1.5 ui-monospace, monospace;
+      text-transform: uppercase; letter-spacing: .09em;
+    }
+    #step-detail { margin: 8px 0 0; font-size: 13px; }
+    #step-detail > summary { width: fit-content; color: var(--accent-strong); font-weight: 600; }
+    #step-detail-body { margin-top: 8px; color: var(--text-soft); font-size: 14px; }
+    #step-detail:not(.hidden, [open]) + #step-notes { display: none; }
+    #step-notes { min-width: 0; }
+    .tour-reading-note { margin: 10px 0 0; font-size: 13px; }
+    .tour-reading-note p { margin: 4px 0; }
+    .tour-scroll:has(#step-detail[open], #step-detail.hidden + #step-notes:not(:empty)) {
+      height: auto; max-height: min(38vh, 360px);
+    }
+    #step-title { font-size: 19px; line-height: 1.3; letter-spacing: -.025em; margin: 5px 0; }
+    #step-explanation { color: var(--text-soft); font-size: 14px; line-height: 1.5; margin: 0; }
+    #step-freshness { margin: 0; color: var(--warning); background: transparent; padding: 0 0 0 8px; border-width: 2px; font-size: 11px; max-width: 42vw; }
+    /* Announce navigation immediately, but only paint a busy hint for slow stops. */
+    .tour-active[data-navigating] #step-status {
+      position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%);
+    }
+    .tour-active[data-navigating] .nav-buttons button:disabled {
+      opacity: 1; cursor: progress;
+    }
+    .tour-active[data-navigating] .focus-preview::after {
+      content: "Loading…"; position: absolute; inset: 0; display: grid; align-items: center;
+      padding-inline: 10px; background: var(--panel); color: var(--text-soft); font-size: 12px;
+      animation: focus-loading 0s 250ms both;
+    }
+    .tour-controls { background: transparent; border: 0; gap: 12px; padding: 0; }
+    .focus-preview {
+      position: relative; overflow: hidden; min-width: 0; flex: 1; gap: 12px; padding: 10px 15px; border-radius: 10px;
+      background: color-mix(in srgb, var(--warning) 8%, var(--panel));
+      border: 1px dashed color-mix(in srgb, var(--warning) 54%, transparent);
+    }
+    .focus-preview:has(#focus-next:empty) { visibility: hidden; }
+    .focus-preview span { color: var(--warning); white-space: nowrap; }
+    #focus-next { color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-buttons { margin: 0 0 0 auto; gap: 8px; }
+    .nav-buttons button { min-height: 38px; min-width: 94px; }
+    #next-step { min-width: 110px; background: var(--accent); color: var(--on-accent); }
+    .tour-code-note { display: none; }
+    .diff-row.tour-anchor { filter: none; background-image: linear-gradient(90deg, var(--accent-wash), transparent); }
+    .diff-row:not(.tour-anchor):not(:hover):not(:focus-within) { color: var(--text-soft); }
+    #next-step:hover:not(:disabled) { background: var(--accent-strong); }
+
+    .questions-pane, .persistent-comment-drawer {
+      flex: none; height: clamp(240px, 40dvh, 420px);
+      border: 1px solid var(--accent-border); border-radius: 12px;
+      background: color-mix(in srgb, var(--panel) 95%, var(--accent));
+      overscroll-behavior: contain;
+    }
+    .questions-pane { position: relative; }
+    .questions-heading { position: absolute; z-index: 1; top: 10px; right: 12px; padding: 0; background: none; }
+    .conversation-picker { padding: 10px 145px 10px 12px; }
+    .conversation-picker select { height: 36px; font-size: 12px; }
+    .conversation-picker-label { position: absolute; clip-path: inset(50%); }
+    .persistent-comment-drawer > .comment-drawer-heading,
+    .step-discussion:has(.step-comment-form:not(.hidden)) > :not(.step-comment-form) { display: none; }
+    .questions-scroll { padding: 0 12px 10px; }
+    .persistent-comment-drawer { padding: 12px; }
+    .step-discussion {
+      grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+      padding: 0; border: 0; margin: 0;
+    }
+    .step-discussion > div:first-child p { color: var(--text-soft); font-size: 12px; }
+    .step-discussion .button { min-height: 32px; padding: 5px 10px; font-size: 12px; }
+    @media (pointer: coarse) { .step-discussion .button { min-height: 44px; } }
+    .step-comment-form { grid-column: 1 / -1; min-width: 0; }
+    .step-comment-form p { margin: 0 0 6px; }
+
+    /* Replace the stacked mobile tour and its peek with a bounded card. */
+    @media (max-width: 900px) {
+      display: grid;
+      height: calc(var(--mobile-viewport-height, 100dvh) - var(--mobile-topbar-height, 58px));
+      min-height: 520px;
+      .diff-panel, .agent-panel { height: auto; min-height: 0; }
+      .questions-pane, .persistent-comment-drawer {
+        height: clamp(232px, calc(var(--mobile-viewport-height, 100dvh) * .42), 420px);
+      }
+      .agent-panel { padding: 0 10px 10px; border: 0; }
+      .agent-pane-switch { right: 10px; }
+      .diff-toolbar { position: static; }
+      .diff-file-header, .monaco-file-header { top: 0; }
+      .focus-header { min-height: 42px; }
+      .tour-active { gap: 7px; }
+      #focus-segments i { width: 12px; }
+      #tour-details-toggle { margin-left: 10px; }
+    }
+    @media (max-width: 760px) {
+      .agent-panel:has(.agent-tour-pane.hidden) .focus-header { min-height: 24px; }
+      .agent-pane-switch { position: static; gap: 0; }
+      .agent-pane-switch button { min-height: 36px; padding: 4px; }
+      .focus-header { padding: 0; min-height: 34px; justify-content: space-between; }
+      #focus-segments { gap: 3px; }
+      #focus-segments i { width: min(2.5vw, 12px); }
+      .focus-progress { gap: 6px; font-size: 11px; }
+      .tour-scroll { padding: 10px 12px; height: 196px; }
+      #step-title { font-size: 16px; }
+      #step-explanation, #step-detail-body { font-size: 13px; }
+      .step-card { grid-template-columns: minmax(0, 1fr); }
+      #step-freshness { max-width: none; }
+      .tour-controls { gap: 6px; }
+      .focus-preview { flex-direction: column; align-items: stretch; gap: 1px; padding: 5px 8px; }
+      .focus-preview span { font-size: 9px; }
+      #focus-next { font-size: 12px; }
+      .nav-buttons { gap: 4px; }
+      .nav-buttons button { min-width: 80px; min-height: 44px; }
+      #next-step { min-width: 100px; }
+    }
+    @media (max-width: 460px) {
+      .step-discussion { grid-template-columns: minmax(0, 1fr); }
+      .questions-heading button { font-size: 11px; }
+      .conversation-picker { padding-right: 130px; }
+      #focus-segments i { width: 5px; }
+      #focus-segments { max-width: 46px; }
+      #tour-details-toggle { padding-inline: 5px; font-size: 11px; }
+      #focus-findings { white-space: normal; }
+      .nav-buttons button { padding-inline: 7px; }
+    }
+  }
+}
+
 .selection-pill { min-width: 0; max-width: 100%; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; color: var(--text-soft); background: var(--surface-hover); border-radius: 6px; font-size: 10px; line-height: 1.35; padding: 6px 8px; margin-bottom: 7px; white-space: normal; }
 .conversation-scope { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; margin: 0 0 4px; color: var(--text); font-size: 11px; line-height: 1.4; }
 .conversation-scope strong { color: var(--accent-strong); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; letter-spacing: .03em; text-transform: uppercase; }
@@ -1472,8 +1660,42 @@ button:focus-visible, summary:focus-visible, select:focus-visible, textarea:focu
 .conversation-picker { position: relative; display: grid; gap: 6px; min-width: 0; padding: 5px 14px 12px; color: var(--muted); }
 .conversation-picker-label { color: var(--muted); font-size: 9px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
 .conversation-picker select { width: 100%; min-width: 0; height: 38px; border: 1px solid var(--border); border-radius: 9px; padding: 0 11px; overflow: hidden; color: var(--text); background: var(--surface-control); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.conversation-control { position: relative; min-width: 0; }
+.conversation-control select { display: block; }
 .conversation-picker:hover select { border-color: var(--border-hover); background: var(--surface-hover); }
 .question-composer { flex: 0 0 auto; padding: 8px 12px 12px; border-top: 1px solid var(--border); }
+/* The Briefing sheet and guided tour share the same Questions panel. */
+:is(.briefing-mode, .focus-mode .workspace:has(.guided)) .questions-pane {
+  .questions-heading button { min-height: 36px; font-size: 12px; font-weight: 600; }
+  .questions-new { padding: 5px 9px; }
+  .question-composer { padding: 8px 12px 12px; border: 0; }
+  .chat-form {
+    grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    padding: 5px 5px 5px 14px; gap: 10px; border-radius: 14px;
+    background: var(--surface-code); border-color: var(--accent-border);
+  }
+  .chat-form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .chat-form textarea {
+    min-width: 0; min-height: 32px; max-height: max(52px, 12dvh);
+    padding: 6px 0; font-size: 14px; line-height: 20px;
+  }
+  @supports (field-sizing: content) {
+    .chat-form textarea { field-sizing: content; resize: none; }
+  }
+  .chat-form textarea:focus-visible { outline: none; }
+  .chat-form textarea::placeholder { color: var(--text-soft); opacity: 1; }
+  .send-button { border-radius: 50%; align-self: end; display: grid; place-items: center; padding: 0; }
+  .send-button:hover:enabled { background: var(--accent-strong); }
+  .send-button:disabled { opacity: .5; cursor: default; }
+  @media (pointer: coarse) {
+    .send-button { width: 44px; height: 44px; }
+    .chat-form textarea { font-size: 16px; }
+    .questions-heading button { min-height: 44px; }
+  }
+}
+.briefing-mode .questions-heading { padding: 6px 12px; gap: 6px; }
+.briefing-mode .conversation-picker { padding: 4px 12px 8px; }
+.briefing-mode .conversation-picker select { height: 36px; font-size: 12px; }
 .agent-tour-pane { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .agent-tour-pane > .tour-empty { overflow: auto; max-height: 100%; }
 .agent-pane-switch { display: flex; flex: 0 0 auto; gap: 4px; padding: 8px; border-bottom: 1px solid var(--border); }
@@ -1610,7 +1832,24 @@ button:focus-visible, summary:focus-visible, select:focus-visible, textarea:focu
   .actions { gap: 4px; }
   .topbar .settings-menu > summary { font-size: 0; }
   .topbar .settings-menu > summary span { font-size: 14px; }
-  .topbar .update-button { max-width: 64px; }
+  .mobile-tools { display: block; position: relative; }
+  .mobile-tools > summary { display: grid; place-items: center; list-style: none; min-width: 44px; }
+  .mobile-tools > summary::-webkit-details-marker { display: none; }
+  .mobile-tool-list {
+    position: absolute; z-index: 25; top: calc(100% + 6px); right: 0;
+    display: grid; gap: 4px; padding: 6px; width: 164px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 28px var(--shadow);
+  }
+  .mobile-tool-list .button { text-align: left; }
+  .topbar .settings-menu > summary { min-width: 44px; }
+  .topbar .actions > .button, .topbar .review-actions-toggle { padding-inline: 6px; }
+  @media (max-width: 429px) {
+    .topbar .review-identity { display: none; }
+  }
+  @media (max-width: 349px) {
+    .topbar > .brand { display: none; }
+    .topbar > .actions { grid-column: 1 / -1; justify-content: space-between; }
+  }
   #update-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .button { padding: 7px 9px; }
   .workspace { display: block; }

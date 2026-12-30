@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { captureWorkingTreeSnapshot, loadComparison, loadDiffFileWithContext, loadDiffText } from "../src/git.ts";
+import { applyChangePatch, captureWorkingTreeSnapshot, createChangePatch, loadComparison, loadDiffFileWithContext, loadDiffText } from "../src/git.ts";
 import { runProcess } from "../src/process.ts";
 
 const repositories: string[] = [];
@@ -112,5 +112,54 @@ describe("loadComparison", () => {
     expect(await loadDiffText(comparison, "README.md", "old")).toBe("# Before\n");
     expect(await loadDiffText(comparison, "README.md", "new")).toBe("# After\n\nUpdated docs.\n");
     await expect(loadDiffText(comparison, "README.txt", "new")).rejects.toThrow("Markdown");
+  });
+});
+
+// The user's Git configuration can rename or drop the a/ and b/ prefixes the
+// diff parser and `git apply` rely on.
+describe.each([
+  ["diff.mnemonicPrefix", "true"],
+  ["diff.noprefix", "true"],
+  ["diff.srcPrefix", "before/"],
+  ["diff.dstPrefix", "after/"],
+])("with %s=%s in the Git configuration", (key, value) => {
+  async function repositoryWithEdits() {
+    const repository = await mkdtemp(join(tmpdir(), "diffcompass-git-prefix-"));
+    repositories.push(repository);
+    await git(repository, "init", "-b", "main");
+    await git(repository, "config", "user.name", "Review Tour Test");
+    await git(repository, "config", "user.email", "diffcompass@example.test");
+    await git(repository, "config", key, value);
+    await writeFile(join(repository, "app.txt"), "base\n");
+    await git(repository, "add", "app.txt");
+    await git(repository, "commit", "-m", "base");
+    const base = (await git(repository, "rev-parse", "HEAD")).stdout.trim();
+    await writeFile(join(repository, "app.txt"), "base\nedited\n");
+    await writeFile(join(repository, "new.txt"), "untracked\n");
+    return { repository, base };
+  }
+
+  test("reads edited and untracked files under their own paths", async () => {
+    const { repository, base } = await repositoryWithEdits();
+
+    const comparison = await loadComparison(repository, base);
+
+    expect(comparison.files.map(({ path, status, additions }) => ({ path, status, additions }))).toEqual([
+      { path: "app.txt", status: "modified", additions: 1 },
+      { path: "new.txt", status: "added", additions: 1 },
+    ]);
+    const expanded = await loadDiffFileWithContext(comparison, "app.txt", 25);
+    expect(expanded).toMatchObject({ path: "app.txt", status: "modified" });
+  });
+
+  test("applies and undoes a captured change", async () => {
+    const { repository, base } = await repositoryWithEdits();
+    const after = await captureWorkingTreeSnapshot(repository);
+    const patch = await createChangePatch(repository, `${base}^{tree}`, after.tree);
+
+    await applyChangePatch(repository, patch, true);
+    expect(await readFile(join(repository, "app.txt"), "utf8")).toBe("base\n");
+    await applyChangePatch(repository, patch);
+    expect(await readFile(join(repository, "app.txt"), "utf8")).toBe("base\nedited\n");
   });
 });

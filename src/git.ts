@@ -2,7 +2,7 @@ import { basename } from "node:path";
 import { lstat, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { parseUnifiedDiff } from "./diff.ts";
+import { DIFF_PREFIXES, parseUnifiedDiff } from "./diff.ts";
 import { ReviewError } from "./errors.ts";
 import { runProcess } from "./process.ts";
 import type { DiffFile, GitComparison } from "./types.ts";
@@ -114,7 +114,7 @@ export async function removeProposalWorkspace(repositoryRoot: string, workspace:
 
 export async function createChangePatch(repositoryRoot: string, beforeTree: string, afterTree: string): Promise<string> {
   const patch = (await runProcess([
-    "git", "diff", "--binary", "--full-index", "--find-renames", "--no-ext-diff", "--no-color", beforeTree, afterTree, "--",
+    "git", "diff", ...DIFF_PREFIXES, "--binary", "--full-index", "--find-renames", "--no-ext-diff", "--no-color", beforeTree, afterTree, "--",
   ], repositoryRoot)).stdout;
   if (new TextEncoder().encode(patch).byteLength > MAX_CHANGE_PATCH_BYTES) {
     throw new ReviewError("The proposed agent change exceeds the 12 MiB approval limit. Split it into smaller requests.");
@@ -172,7 +172,7 @@ async function untrackedPatch(repositoryRoot: string, contextLines = 3): Promise
 
   for (const path of paths) {
     const result = await runProcess(
-      ["git", "diff", "--no-index", "--no-color", `--unified=${contextLines}`, "--", "/dev/null", path],
+      ["git", "diff", ...DIFF_PREFIXES, "--no-index", "--no-color", `--unified=${contextLines}`, "--", "/dev/null", path],
       repositoryRoot,
       [0, 1],
     );
@@ -202,7 +202,7 @@ export async function loadComparison(cwd: string, explicitBase?: string, context
     contextLines,
   });
   const trackedPatch = await git(repositoryRoot, [
-    "diff", "--no-ext-diff", "--no-color", "--find-renames",
+    "diff", ...DIFF_PREFIXES, "--no-ext-diff", "--no-color", "--find-renames",
     `--unified=${Math.max(3, Math.min(200, Math.trunc(contextLines)))}`, mergeBase, "--",
   ]);
   const patch = [trackedPatch, await untrackedPatch(repositoryRoot, contextLines)].filter(Boolean).join("\n");
@@ -223,6 +223,7 @@ export async function loadComparisonBetweenTrees(
   const contextLines = input.contextLines ?? 3;
   const patch = await git(repositoryRoot, [
     "diff",
+    ...DIFF_PREFIXES,
     "--no-ext-diff",
     "--no-color",
     "--find-renames",
@@ -257,12 +258,12 @@ export async function loadDiffFileWithContext(comparison: GitComparison, path: s
   const boundedContext = fullFile ? 1_000_000 : Math.max(3, Math.min(200, Math.trunc(context)));
   const paths = [...new Set([existing.oldPath, existing.newPath].filter((candidate): candidate is string => Boolean(candidate)))];
   let patch = await git(comparison.repositoryRoot, [
-    "diff", "--no-ext-diff", "--no-color", "--find-renames", `--unified=${boundedContext}`,
+    "diff", ...DIFF_PREFIXES, "--no-ext-diff", "--no-color", "--find-renames", `--unified=${boundedContext}`,
     ...(comparison.sourceTree ? [comparison.mergeBase, comparison.sourceTree] : comparison.sourceKind === "tree" ? [comparison.mergeBase, "HEAD"] : [comparison.mergeBase]), "--", ...paths,
   ]);
   if (!patch && !comparison.sourceTree && comparison.sourceKind !== "tree" && existing.status === "added" && comparison.repositoryFiles.includes(path)) {
     patch = (await runProcess(
-      ["git", "diff", "--no-index", "--no-color", `--unified=${boundedContext}`, "--", "/dev/null", path],
+      ["git", "diff", ...DIFF_PREFIXES, "--no-index", "--no-color", `--unified=${boundedContext}`, "--", "/dev/null", path],
       comparison.repositoryRoot,
       [0, 1],
     )).stdout.trimEnd();

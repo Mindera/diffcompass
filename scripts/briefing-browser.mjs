@@ -26,16 +26,17 @@ try {
   await page.locator('#diff-tab').click();
   await page.locator('[data-diff-layout="unified"]').click();
   await page.locator('#briefing-tab').click();
+  await page.getByRole('button', { name: 'Full document', exact: true }).click();
   await page.frameLocator('#briefing-view .briefing-canvas iframe').first().locator('.diagram-container > svg').waitFor();
   await page.locator('#briefing-view [data-evidence-id="subtotal-body"] code span[style]').first().waitFor();
   await currentSection('intent');
   assert.equal(await page.locator('#briefing-outline [aria-current]').count(), 1);
   assert.equal(await page.locator('#briefing-view h1').textContent(), 'Show the discounted total on the receipt');
-  const openingStyle = await page.locator('#briefing-section-intent').evaluate(section => ({
+  const openingStyle = await page.locator('#briefing-view .briefing-summary').evaluate(section => ({
     border: getComputedStyle(section).borderTopWidth,
     background: getComputedStyle(section).backgroundImage,
     leadSize: getComputedStyle(section.querySelector('.briefing-prose p')).fontSize,
-    bodySize: getComputedStyle(section.querySelectorAll('.briefing-prose p')[1]).fontSize,
+    bodySize: getComputedStyle(document.querySelector('#briefing-section-intent .briefing-prose p')).fontSize,
   }));
   assert.equal(openingStyle.border, '2px');
   assert.notEqual(openingStyle.background, 'none');
@@ -43,6 +44,21 @@ try {
   assert.equal(await page.locator('#briefing-view .briefing-excerpt').count(), 3);
   const source = page.locator('#briefing-view [data-evidence-id="subtotal-body"]');
   assert.match(await source.textContent(), /export function subtotal/);
+  const peek = page.getByRole('button', { name: 'Show code', exact: true });
+  const backdrop = page.locator('.briefing-preview');
+  const originalHeight = (await page.locator('.briefing-scene').boundingBox()).height;
+  await peek.click();
+  assert.equal(await backdrop.evaluate(el => el.inert), false);
+  assert.match(await backdrop.textContent(), /export function subtotal/);
+  assert.equal(await page.locator('.briefing-summary').isVisible(), false);
+  await page.getByRole('button', { name: 'Show summary' }).click();
+  assert.equal(await backdrop.evaluate(el => el.inert), true);
+  assert.equal((await page.locator('.briefing-scene').boundingBox()).height, originalHeight);
+  const citation = page.locator('[data-briefing-citation="subtotal-body"]');
+  await citation.click();
+  assert.ok(await source.evaluate(el => el === document.activeElement), 'Summary citations focus the inline excerpt');
+  await page.locator('[data-briefing-read]').click();
+  assert.ok(await page.locator('.briefing-opening h2').evaluate(el => el === document.activeElement));
   const cited = source.locator('[data-new-line]:not([data-new-line=""])');
   assert.ok(await cited.count() > 0);
   assert.ok(await source.locator('[data-diff-kind="addition"]').count() > 0);
@@ -238,6 +254,8 @@ try {
   await freshPage.goto(url);
   await waitForSession(freshPage);
   await freshPage.locator('#briefing-tab').click();
+  await freshPage.locator('.briefing-summary').waitFor();
+  await freshPage.getByRole('button', { name: 'Full document', exact: true }).click();
   await freshPage.frameLocator('#briefing-view .briefing-canvas iframe').first().locator('g[data-node-id]').first().waitFor();
   await freshPage.waitForFunction(() => document.getElementById('diff-panel').scrollTop === 0);
   assert.equal(await freshPage.locator('#briefing-view [data-briefing-element][aria-pressed="true"]').count(), 0);
@@ -309,6 +327,16 @@ try {
   await page.locator('#diff-panel').evaluate(el => { el.scrollTop = 0; });
   assert.ok(await page.locator('#briefing-view').evaluate(el => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth), 'Wide code scrolls inside its excerpt without widening the mobile reader');
   assert.equal(await askPassage.evaluate(el => getComputedStyle(el.parentElement).opacity), '1');
+  const picker = page.getByRole('combobox', { name: 'Jump to section' });
+  await picker.selectOption('briefing-section-calculation');
+  await currentSection('calculation');
+  await picker.selectOption('briefing-section-intent');
+  await currentSection('intent');
+  await picker.selectOption('summary');
+  assert.equal(await readerScroll(), 0);
+  const mobileReaderBounds = await page.locator('#diff-panel').boundingBox();
+  const tools = await page.locator('#briefing-mobile-tools').boundingBox();
+  assert.ok(mobileReaderBounds.y + mobileReaderBounds.height <= tools.y, 'Evidence controls stay below the scrollable reader');
   await page.locator('#briefing-view .briefing-diagram [data-briefing-inspect]').first().click();
   await page.locator('#briefing-sheet[open]').waitFor();
   assert.match(await page.locator('#briefing-inspector [data-evidence-element="receipt"] code').textContent(), /export function receipt/);

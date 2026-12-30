@@ -60,6 +60,7 @@ try {
   await page.locator('#diff-tab').click();
   await page.locator('[data-diff-layout="unified"]').click();
   await page.locator('#briefing-tab').click();
+  await page.getByRole('button', { name: 'Full document', exact: true }).click();
 
   async function exercisePresentation(map, inspector, diagram) {
     await map.scrollIntoViewIfNeeded();
@@ -121,6 +122,8 @@ try {
     await expectSize(Number(await divider.getAttribute('aria-valuemax')));
     const size = Math.min(codeBounds[dimension] + 80, Number(await divider.getAttribute('aria-valuemax')));
     const current = (await inspector.boundingBox())[dimension];
+    // Let the new iframe bounds reach the compositor before pointer hit testing.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const edge = await divider.boundingBox();
     const x = edge.x + edge.width / 2, y = edge.y + edge.height / 2;
     await page.mouse.move(x, y); await page.mouse.down();
@@ -212,6 +215,10 @@ try {
       await target.focus(); await target.press('Enter');
       const card = inspector.locator(`[data-block-id="${blockId}"][data-evidence-element="${message.id}"].briefing-selected`);
       await card.waitFor();
+      assert.ok((await map.locator('..').locator('.briefing-selection').textContent()).includes(message.label));
+      if (diagram.family !== 'sequence') {
+        await frame.waitForFunction(el => el.classList.contains('briefing-active'), await target.elementHandle());
+      }
       if (message.evidenceIds.length) {
         for (const id of message.evidenceIds) {
           const evidence = document.evidence.find(item => item.id === id);

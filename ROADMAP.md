@@ -18,17 +18,19 @@ are simulations.
 
 ## Released in v2.9.0
 
-- **Introducing Visual Review.** You can now see how a code change
-  looks and behaves in your app before you approve it. Ask your agent
-  for a visual review or open one from the Media tab.
-- Compare a screen with its previous version or a design. Overlay the
-  screenshots to spot a shifted button, or slow down synchronized
-  recordings to see how a swipe animation changed.
-- Point to a detail on screen or pause on a video frame to ask a
-  question or request a fix. Your agent can reply and show the updated
-  result in the same review.
-- After each update, **What’s New** summarizes the releases you missed.
-  You can revisit earlier releases in Settings.
+- **Introducing Visual Review.** See how a change looks and behaves
+  before you approve it. Ask your agent for a visual review or open
+  one from the Media tab.
+- Compare screenshots or play recordings in sync. Mark an area or a
+  moment to ask a question, request a fix and review the result in place.
+- **The guided tour has a new layout.** Move between stops with smoother
+  transitions, expand details inline and ask questions without losing
+  your place.
+- **Read the Briefing at your own pace.** Step through one section at a
+  time or open the full document. Select a diagram element to see the
+  related code.
+- **What’s New** shows what changed since your last update. Revisit
+  earlier releases in Settings.
 
 ## Released in v2.8.1
 
