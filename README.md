@@ -1,11 +1,30 @@
-# DiffCompass
+<h1 align="center">
+  <a href="https://mindera.github.io/diffcompass/"><img src="docs/images/readme-hero.png" width="100%" alt="DiffCompass — Your diff, as a guided tour."></a>
+</h1>
 
-Review a Git change with your agent in a local browser. Start with the diff,
-read a Briefing that connects each claim to the code, or follow a guided tour.
-For UI changes, compare screenshots or recordings and mark what needs fixing.
+<p align="center">
+  <strong>Review Git changes with your coding agent in a local browser.</strong><br>
+  Follow the code, inspect diagrams and compare UI changes with screenshots and recordings.
+</p>
 
-[Website](https://mindera.github.io/diffcompass/) · [Tutorials](#tutorials) · [Install](#install) · [Update](#update) · [Run](#run) ·
-[Feature catalogue](docs/features.md) · [Development](#development)
+<p align="center">
+  <a href="https://github.com/Mindera/diffcompass/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Mindera/diffcompass?label=version&amp;color=6558cf&amp;style=flat"></a>
+  <a href="LICENSE.md"><img alt="Sustainable Use License" src="https://img.shields.io/badge/license-Sustainable_Use-257963?style=flat"></a>
+  <a href="#install"><img alt="Codex skill" src="https://img.shields.io/badge/Codex-skill-197963?style=flat"></a>
+  <a href="#install"><img alt="Claude Code skill" src="https://img.shields.io/badge/Claude_Code-skill-ab5942?style=flat"></a>
+  <a href="#install"><img alt="Gemini CLI skill" src="https://img.shields.io/badge/Gemini_CLI-skill-456cc1?style=flat"></a>
+  <a href="#install"><img alt="GitHub Copilot CLI skill" src="https://img.shields.io/badge/Copilot_CLI-skill-574e85?style=flat"></a>
+</p>
+
+<p align="center">
+  <a href="https://mindera.github.io/diffcompass/">Website</a> ·
+  <a href="#tutorials">Tutorials</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#update">Update</a> ·
+  <a href="#run">Run</a> ·
+  <a href="docs/features.md">Feature catalogue</a> ·
+  <a href="#development">Development</a>
+</p>
 
 ## Tutorials
 
