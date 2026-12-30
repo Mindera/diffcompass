@@ -1672,7 +1672,10 @@ if (host) {
     },
     sync(snapshot) {
       latestSnapshot = snapshot;
-      if (production) document.documentElement.toggleAttribute("data-hide-markers", !snapshot.markers);
+      if (production) {
+        document.documentElement.toggleAttribute("data-hide-markers", !snapshot.markers);
+        document.documentElement.toggleAttribute("data-compact-tour", Boolean(snapshot.compactTour));
+      }
       if (snapshotStepId !== (snapshot.step?.id ?? null)) {
         snapshotStepId = snapshot.step?.id ?? null; focusGeneration++;
       }

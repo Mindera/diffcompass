@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { resolveRepositoryRoot } from "./git.ts";
 import { loadPersistedSession } from "./store.ts";
+import { visualMotionGuidance, unlinkedDecisionCases, visualRegionGuidance } from "./visual.ts";
 import { ReviewSession } from "./session.ts";
 import { startServer } from "./server.ts";
 import packageJson from "../package.json" with { type: "json" };
@@ -36,6 +37,7 @@ interface Options {
   media: string[];
   mediaIncludeChangedImages?: boolean;
   intentFile?: string;
+  visualFile?: string;
   resume?: string;
   pullRequest?: string;
 }
@@ -46,7 +48,7 @@ function printHelp(): void {
 Usage:
   diffcompass [options]
   diffcompass doctor
-  diffcompass bridge context|next|respond|ack|renew|refresh [options]
+  diffcompass bridge context|next|watch|claim|release|ask|update-case|respond|ack|renew|progress|refresh [options]
   diffcompass pr URL|NUMBER [options]
   diffcompass sessions [list|resume|rename|archive|unarchive|delete|prune]
   diffcompass update [--version VERSION] [--minimal]
@@ -60,6 +62,11 @@ Options:
   --mode MODE          changes: open the diff without generation
                        briefing: prepare only the briefing
                        tour: prepare the briefing and tour
+                       visual: compare captures with the attached agent
+  --visual-file PATH   Visual cases JSON (or pass reference and result via --media twice)
+                       Check each pair for equal pixel dimensions. Recapture at the intended viewport. Never stretch.
+                       Link visible decisions to result regions with {text, regions:[{x,y,width,height}]}
+                       Measure fractions from the top left for each fresh capture.
   --start-tour         Alias for --mode tour
                        (default for --attached --open on new sessions)
   --no-findings        Skip finding generation for this review session
@@ -104,7 +111,7 @@ function parseOptions(args: string[]): Options {
     } else if (arg === "--start-tour") {
       options.startTour = true;
     } else if (arg === "--mode" && value) {
-      if (!["changes", "briefing", "tour"].includes(value)) throw new Error("--mode must be changes, briefing, or tour.");
+      if (!["changes", "briefing", "tour", "visual"].includes(value)) throw new Error("--mode must be changes, briefing, tour, or visual.");
       if (options.mode && options.mode !== value) throw new Error("Pass only one --mode value.");
       options.mode = value as ReviewLaunchMode;
       index += 1;
@@ -116,6 +123,9 @@ function parseOptions(args: string[]): Options {
       options.previewRedirect = true;
     } else if (arg === "--media-include-changed-images") {
       options.mediaIncludeChangedImages = true;
+    } else if (arg === "--visual-file" && value) {
+      options.visualFile = resolve(value);
+      index += 1;
     } else if (arg === "--media" && value) {
       options.media.push(resolve(value));
       index += 1;
@@ -206,7 +216,9 @@ const stateFile = options.resume ?? join(
 );
 const resumedState = options.resume ? await loadPersistedSession(stateFile) : undefined;
 const launchMode = reviewLaunchMode(options, resumedState?.launchMode ?? (resumedState?.outline?.preparation?.steps === "disabled" ? "briefing" : undefined));
-const prepareReading = launchMode !== "changes";
+const prepareReading = launchMode === "tour" || launchMode === "briefing";
+if (options.visualFile && launchMode !== "visual") throw new Error("--visual-file requires --mode visual.");
+if (launchMode === "visual" && (options.pullRequest || options.base)) throw new Error("Visual review does not use a pull request or Git base.");
 // A completed PR review may have already released its isolated checkout.
 const intendedRepositoryRoot = resumedState
   ? resumedState.pullRequest?.sourceRepositoryRoot ?? resumedState.repositoryRoot
@@ -246,7 +258,7 @@ let pullRequest: PullRequestContext | undefined;
 let createdPullRequestWorkspace = false;
 const workspaceContainer = join(dirname(canonicalStateDirectory), "worktrees", basename(canonicalStatePath, ".json"));
 try {
-  let reviewRepository = options.repository;
+  let reviewRepository = launchMode === "visual" ? canonicalRepositoryRoot : options.repository;
   let reviewBase = options.base ?? repositoryConfig.base;
   if (options.pullRequest) {
     pullRequest = await loadPullRequestContext(canonicalRepositoryRoot, options.pullRequest);
@@ -282,6 +294,7 @@ try {
     includeFindings: options.disableFindings ? false : undefined,
     pullRequest,
     screenshots: options.media,
+    visualFile: options.visualFile,
     mediaIncludeChangedImages: options.mediaIncludeChangedImages ?? resumedState?.mediaIncludeChangedImages ?? repositoryConfig.mediaIncludeChangedImages,
     authorIntent,
     launchMode,
@@ -300,7 +313,7 @@ try {
 }
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let repositoryWatcher: ReturnType<typeof watch> | undefined;
-if (!session.pullRequest) {
+if (!session.pullRequest && launchMode !== "visual") {
   try {
     repositoryWatcher = watch(session.comparison.repositoryRoot, { recursive: true }, (_event, filename) => {
       if (!filename || String(filename).split(/[\\/]/).includes(".git")) return;
@@ -329,8 +342,18 @@ try {
 const deferReviewUrl = options.open && prepareReading;
 if (!deferReviewUrl) console.log(`DiffCompass: ${reviewUrl}`);
 console.log(`Repository: ${session.comparison.repositoryRoot}`);
-console.log(`Comparison: ${session.comparison.base} (${session.comparison.mergeBase.slice(0, 8)}) → working tree`);
-console.log(`Tour agents: ${session.agentAdapters.map((adapter) => adapter.label).join(", ") || "none detected"}`);
+if (session.visual) {
+  console.log(`Visual review: ${session.visual.title}`);
+  if (session.status === "open") console.log(visualMotionGuidance);
+  const unlinked = unlinkedDecisionCases(session.visual);
+  if (unlinked.length) {
+    console.warn(`Visual Review: ${unlinked.length} ${unlinked.length === 1 ? "case has" : "cases have"} decisions but no highlight regions (e.g. ${unlinked[0].id}). ${visualRegionGuidance}`);
+  }
+}
+else {
+  console.log(`Comparison: ${session.comparison.base} (${session.comparison.mergeBase.slice(0, 8)}) → working tree`);
+  console.log(`Tour agents: ${session.agentAdapters.map((adapter) => adapter.label).join(", ") || "none detected"}`);
+}
 console.log(`Session state: ${canonicalStatePath}`);
 console.log(`Resume: diffcompass --resume ${JSON.stringify(canonicalStatePath)}`);
 let shuttingDown = false;
@@ -384,14 +407,14 @@ function reportPreparationError(error: unknown) {
 }
 
 if (options.open) {
-  const briefing = launchMode === "changes" ? undefined : session.prepareLaunchBriefing(launchMode);
+  const briefing = prepareReading ? session.prepareLaunchBriefing(launchMode) : undefined;
   await prepareAndOpenReviewPage(briefing, reviewUrl, {
     afterOpenAttempt() {
       if (launchMode === "tour") void session.startTour().catch(reportPreparationError);
     },
   });
   if (deferReviewUrl) console.log(`DiffCompass: ${reviewUrl}`);
-} else if (launchMode !== "changes") {
+} else if (prepareReading) {
   const preparation = launchMode === "tour" ? session.startTour() : session.startBriefing();
   void preparation.catch(reportPreparationError);
 }

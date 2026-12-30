@@ -1,3 +1,5 @@
+const SESSION_BYTE_LIMIT = 20 * 1024 ** 2;
+import { pendingVisualFeedback, validVisualReview } from "./visual.ts";
 import { validBriefingDocument, validBriefingQuestionContext } from "./briefing.ts";
 import { validDomainModels, validDomainDetails } from "./domain-context.ts";
 import { githubSuggestionBody } from "./github-suggestions.ts";
@@ -665,8 +667,12 @@ function validBridgePrompt(value: unknown): boolean {
   if (!record(value) || !record(value.event)) return false;
   const event = value.event;
   return Number.isInteger(event.sequence) && Number(event.sequence) > 0 && nonEmptyString(event.id, 128) &&
-    event.type === "agent.prompt" && ["tour.outline", "tour.explanation", "review.question", "issue.assessment", "dry-run.plan", "dry-run.trace"].includes(String(event.kind)) &&
+    event.type === "agent.prompt" && ["visual.capture", "visual.correction", "visual.message", "tour.outline", "tour.explanation", "review.question", "issue.assessment", "dry-run.plan", "dry-run.trace"].includes(String(event.kind)) &&
+    (event.waitingForReviewer === undefined || typeof event.waitingForReviewer === "boolean") &&
     nonEmptyString(event.prompt, 500_000) && nonEmptyString(event.createdAt, 64) &&
+    (value.followUpStatus === undefined || value.followUpStatus === "queued" || value.followUpStatus === "fetched") &&
+    (value.pendingAt === undefined || Number.isFinite(value.pendingAt)) &&
+    (value.receivedAt === undefined || Number.isFinite(value.receivedAt)) &&
     (value.response === undefined || nonEmptyString(value.response, 500_000)) &&
     typeof value.acknowledged === "boolean" && typeof value.committed === "boolean";
 }
@@ -675,7 +681,7 @@ export async function loadPersistedSession(path: string): Promise<PersistedRevie
   let value: unknown;
   try {
     const metadata = await stat(path);
-    if (!metadata.isFile() || metadata.size > 20 * 1024 * 1024) throw new Error("session file exceeds the 20 MiB limit");
+    if (!metadata.isFile() || metadata.size > SESSION_BYTE_LIMIT) throw new Error("session file exceeds the 20 MiB limit");
     value = JSON.parse(await readFile(path, "utf8"));
   } catch (error) {
     throw new Error(`Could not read review session ${path}: ${error instanceof Error ? error.message : String(error)}`);
@@ -764,9 +770,10 @@ export async function loadPersistedSession(path: string): Promise<PersistedRevie
     (session.bridgeToken !== undefined && !nonEmptyString(session.bridgeToken, 256)) ||
     (session.bridgeSequence !== undefined && (!Number.isInteger(session.bridgeSequence) || Number(session.bridgeSequence) < 0)) ||
     (session.bridgeTerminalEvent !== undefined && !validTerminalEvent(session.bridgeTerminalEvent)) ||
-    (session.bridgePrompts !== undefined && (!Array.isArray(session.bridgePrompts) || session.bridgePrompts.length > 100 || !session.bridgePrompts.every(validBridgePrompt))) ||
-    (session.bridgeLeases !== undefined && (!Array.isArray(session.bridgeLeases) || session.bridgeLeases.length > 101 || session.bridgeLeases.some((lease) => (
+    (session.bridgePrompts !== undefined && (!Array.isArray(session.bridgePrompts) || (session.launchMode !== "visual" && session.bridgePrompts.length > 100) || !session.bridgePrompts.every(validBridgePrompt))) ||
+    (session.bridgeLeases !== undefined && (!Array.isArray(session.bridgeLeases) || (session.launchMode !== "visual" && session.bridgeLeases.length > 101) || session.bridgeLeases.some((lease) => (
       !record(lease) || !nonEmptyString(lease.eventId, 128) || !nonEmptyString(lease.leaseId, 128) ||
+      (lease.claimedAt !== undefined && !Number.isFinite(lease.claimedAt)) ||
       !Number.isFinite(lease.expiresAt) || Number(lease.expiresAt) <= 0
     )))) ||
     !Array.isArray(session.comments) || session.comments.length > 10_000 || !session.comments.every(validComment) ||
@@ -786,9 +793,12 @@ export async function loadPersistedSession(path: string): Promise<PersistedRevie
     (session.findingGenerationEnabled !== undefined && typeof session.findingGenerationEnabled !== "boolean") ||
     (session.dryRuns !== undefined && (!Array.isArray(session.dryRuns) || session.dryRuns.length > 32 || !session.dryRuns.every(validDryRunTrace))) ||
     (session.pullRequest !== undefined && !validPullRequest(session.pullRequest)) ||
-    (session.launchMode !== undefined && !["changes", "briefing", "tour"].includes(session.launchMode)) ||
+    (session.launchMode !== undefined && !["changes", "briefing", "tour", "visual"].includes(session.launchMode)) ||
     (session.authorIntent !== undefined && (typeof session.authorIntent !== "string" || session.authorIntent.length > 24000)) ||
-    (session.screenshots !== undefined && (!Array.isArray(session.screenshots) || session.screenshots.length > 12 || !session.screenshots.every(validScreenshot) || new Set(session.screenshots.map((shot) => shot.id)).size !== session.screenshots.length)) ||
+    (session.screenshots !== undefined && (!Array.isArray(session.screenshots) || (session.launchMode !== "visual" && session.screenshots.length > 12) || !session.screenshots.every(validScreenshot) || new Set(session.screenshots.map((shot) => shot.id)).size !== session.screenshots.length)) ||
+    (session.launchMode === "visual" ? !validVisualReview(session.visual, session.screenshots) || !session.bridgeToken || !!session.pullRequest : session.visual !== undefined) ||
+    (session.bridgeTerminalEvent?.visualFeedback !== undefined && (!session.visual || session.status !== "feedback" ||
+      JSON.stringify(session.bridgeTerminalEvent.visualFeedback) !== JSON.stringify(pendingVisualFeedback(session.visual)))) ||
     (session.mediaIncludeChangedImages !== undefined && typeof session.mediaIncludeChangedImages !== "boolean") ||
     (session.outline !== undefined && !validOutline(session.outline)) ||
     (session.selection !== undefined && !validSelection(session.selection)) ||
@@ -864,7 +874,10 @@ export async function savePersistedSession(path: string, session: PersistedRevie
   const directory = dirname(path);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(session, null, 2)}\n`, { mode: 0o600 });
+  const visual = session.launchMode === "visual";
+  const contents = JSON.stringify(session, null, visual ? 0 : 2) + "\n";
+  if (visual && Buffer.byteLength(contents) > SESSION_BYTE_LIMIT) throw new Error("Visual review metadata exceeds the 20 MiB session limit.");
+  await writeFile(temporary, contents, { mode: 0o600 });
   await rename(temporary, path);
   await chmod(path, 0o600);
 }

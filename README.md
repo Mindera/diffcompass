@@ -11,6 +11,25 @@ that connects the outcome to its code, or a Briefing followed by a guided tour.
 Explore diagrams and diffs and ask questions about a branch or GitHub pull
 request in your browser.
 
+For UI work, [Visual Review](examples/visual/README.md) opens reference and
+result captures side by side. Request additional configurations, inspect the checks
+for each case and mark areas for correction. The [implementing agent](skills/diffcompass/VISUAL.md)
+returns fresh captures to the same case. In a code review, choose **Media → Open
+visual review** to inspect a running comparison for the same worktree inside Media.
+Switch to Changes and back without losing drafts. The **Feedback tracker**
+shows which requests the agent has picked up and which updates are ready
+to verify. Approving or cancelling the comparison leaves the code review open.
+Visual Review also runs on its own without a code review.
+
+After an update, the first review you open shows **What’s new** for all
+releases since the last version you opened. Revisit the release history
+from **Settings → What’s new** in a code review.
+
+Both modes share the **System**, **Light** or **Dark** theme choice across local
+ports. Change it in code review settings or in the Visual Review header
+(**Configurations** on phones). An existing tab picks up changes when it regains
+focus. The theme leaves the reference and result captures unchanged.
+
 Pull request integration is officially supported and tested only with GitHub.
 GitLab, Bitbucket, and other hosting providers have not been tested and are not
 officially supported.

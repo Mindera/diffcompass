@@ -66,6 +66,7 @@ try {
   await page.locator('#diff-tab').click();
   await page.locator('[data-diff-layout="unified"]').click();
   await page.locator('#briefing-tab').click();
+  await page.getByRole('button', { name: 'Full document', exact: true }).click();
   await source.locator('code span[style]').first().waitFor();
   const group = reader.locator('#briefing-section-cited-ranges');
   const documentary = reader.locator('#briefing-section-doc-change .briefing-excerpt');
@@ -203,7 +204,8 @@ try {
   const paneEditor = await paneFrame.contentFrame();
   await reader.locator('[data-briefing-layout="split"]').click();
   await reader.locator('[data-briefing-wrap="scroll"]').click();
-  await paneEditor.locator('#excerpts[data-layout="split"] [data-only-side="new"] .insert-sign').first().waitFor();
+  assert.ok(await page.locator("#briefing-inspector").evaluate(el => el.clientWidth < 600));
+  await paneEditor.locator('#excerpts[data-layout="unified"] [data-only-side="new"] .insert-sign').first().waitFor();
   for (const snippet of [frame, paneEditor]) {
     await snippet.waitForFunction(() => monaco.editor.getEditors().every(editor => editor.getOption(monaco.editor.EditorOption.wordWrap) === 'off'));
   }
@@ -225,6 +227,7 @@ try {
   const mountedCode = await paneEditor.evaluateHandle(() => ({ document, models: monaco.editor.getModels() }));
   await divider.press('Shift+ArrowLeft');
   const width = Number(await divider.getAttribute('aria-valuenow'));
+  await paneEditor.locator('#excerpts[data-layout="split"] [data-only-side="new"] .insert-sign').first().waitFor();
   assert.ok(width > 640, 'Presented evidence can grow beyond its former fixed width');
   await page.setViewportSize({ width: 960, height: 1000 });
   await page.waitForFunction(() => document.querySelector('[data-map-present-pane]').getBoundingClientRect().width <= innerWidth - 320);

@@ -1,3 +1,5 @@
+// @ts-expect-error Bun embeds the shared dropdown styles.
+import dropdownStyles from "../public/dropdowns.css" with { type: "text" };
 import { realpath } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { monacoThemes } from "./monaco-themes";
@@ -56,7 +58,7 @@ const files: Record<string, { body: string; type: string }> = {
   "/monaco/deleted-selection.mjs": { body: String(asset2), type: "text/javascript; charset=utf-8" },
   "/monaco/deleted-annotations.mjs": { body: String(asset3), type: "text/javascript; charset=utf-8" },
   "/monaco/source-anchor.mjs": { body: String(asset4), type: "text/javascript; charset=utf-8" },
-  "/monaco/styles.css": { body: String(asset5), type: "text/css; charset=utf-8" },
+  "/monaco/styles.css": { body: `${asset5}\n${dropdownStyles}`, type: "text/css; charset=utf-8" },
   "/monaco/integration-embed.css": { body: String(asset6), type: "text/css; charset=utf-8" },
   "/monaco/index.html": { body: String(asset7), type: "text/html; charset=utf-8" },
 };

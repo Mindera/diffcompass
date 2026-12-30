@@ -508,6 +508,14 @@ export function createMonacoRenderer({ container, controls, token, snapshot, ren
       }
       return phasePreparation === pending;
     },
+    stepBounds(step) {
+      const entry = entries.get(step.anchor.path);
+      if (!entry?.frame?.isConnected || !entry.child) return null;
+      const rows = entry.child.tourGeometry(step);
+      if (!rows.length) return null;
+      const top = entry.frame.getBoundingClientRect().top;
+      return { top: top + Math.min(...rows.map(row => row.top)), bottom: top + Math.max(...rows.map(row => row.bottom)) };
+    },
     isStepVisible(step) {
       const entry = entries.get(step.anchor.path);
       if (!owns(step.anchor.path) || !entry?.frame?.isConnected || !entry.child || snapshot().collapsed.includes(entry.path)) return false;

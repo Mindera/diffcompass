@@ -165,7 +165,7 @@ try {
   await frame.waitForFunction(()=>document.activeElement?.textContent==='Reject'&&!document.activeElement.disabled);
   assert.equal(await readFile(join(repository,path),'utf8'),original,'Escape does not reject or modify the source');
   for(const theme of ['dark','light']) {
-    await page.evaluate(theme=>reviewTourTheme.set(theme),theme);
+    await page.locator('#theme-select').selectOption(theme, {force:true});
     await card.getByRole('button',{name:applyLabel,exact:true}).click();await confirmation.waitFor();
     assert.match(await confirmation.textContent(),samplePr?/disposable test repository/:/Local only/);
     assert.match(await confirmation.textContent(),/src\/cart.ts/);
@@ -173,7 +173,7 @@ try {
     await confirmation.getByRole('button',{name:'Cancel',exact:true}).click();
     await frame.waitForFunction(label=>document.activeElement?.textContent===label&&!document.activeElement.disabled,applyLabel);
   }
-  await page.evaluate(()=>reviewTourTheme.set('dark'));
+  await page.locator('#theme-select').selectOption('dark', {force:true});
   {
     const applied=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/activities/${result.activityId}`&&r.status()===200);
     await card.getByRole('button',{name:applyLabel,exact:true}).click();

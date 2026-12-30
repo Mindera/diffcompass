@@ -22,6 +22,8 @@
 .review-tour-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:40}
 .review-tour-stop{position:absolute;left:6px;right:6px;pointer-events:auto;box-sizing:border-box;padding:9px 12px;border:1px dashed var(--accent);border-left:4px solid var(--accent);border-radius:7px;background:var(--panel);color:var(--text);font:12px/1.45 -apple-system,sans-serif;overflow:hidden}
 .review-tour-stop[hidden]{display:none}
+[data-compact-tour] .review-tour-stop :is(strong,p){display:none}
+[data-compact-tour] .review-tour-stop{padding:3px 8px}
 .review-tour-stop>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 9px}
 .review-tour-stop span{font-size:10px;letter-spacing:.025em;text-transform:uppercase;color:var(--muted)}
 .review-tour-stop strong{font-size:13px}.review-tour-stop p{margin:0;color:var(--muted);flex:1 1 180px}

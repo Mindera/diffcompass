@@ -107,6 +107,33 @@ async function processIsAlive(pid: unknown): Promise<boolean> {
   }
 }
 
+// Only inspect locks for running reviews. Never expose bridge credentials.
+export async function liveVisualReviews(directory: string, repositoryRoot: string, onlyId?: string) {
+  if (onlyId !== undefined && !/^[a-zA-Z0-9_-]+$/.test(onlyId)) return [];
+  const entries = onlyId ? [onlyId + ".json.lock"] : await readdir(directory).catch((error) => {
+    if (error.code === "ENOENT") return [] as string[];
+    throw error;
+  });
+  const reviews = [];
+  for (const entry of entries) {
+    if (!entry.endsWith(".json.lock") || entry.startsWith(".")) continue;
+    try {
+      const lock = JSON.parse(await readFile(join(directory, entry), "utf8"));
+      if (!lock.reviewUrl || !await processIsAlive(lock.pid)) continue;
+      const url = new URL(lock.reviewUrl);
+      if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port) continue;
+      const session = await loadPersistedSession(join(directory, entry.slice(0, -5)));
+      if (!session.visual || session.status !== "open" || session.repositoryRoot !== repositoryRoot) continue;
+      const reviewUrl = `${url.origin}/#token=${encodeURIComponent(session.browserToken)}`;
+      if (reviewUrl !== lock.reviewUrl) continue;
+      reviews.push({ id:entry.slice(0, -10), title:session.visual.title, count:session.visual.cases.length, reviewUrl });
+    } catch {
+      // A session may close or replace its lock during discovery.
+    }
+  }
+  return reviews;
+}
+
 async function activeTemporaryDirectory(path: string): Promise<boolean> {
   try {
     const value = JSON.parse(await readFile(join(path, ".active.json"), "utf8")) as { pid?: unknown };
@@ -259,13 +286,13 @@ export async function listReviewSessions(
       sessions.push({
         id,
         path,
-        name: libraryEntry?.name ?? session.name ?? basename(session.repositoryRoot),
+        name: libraryEntry?.name ?? session.name ?? session.visual?.title ?? basename(session.repositoryRoot),
         repositoryRoot: session.repositoryRoot,
         repositoryName: basename(session.repositoryRoot),
         base: session.base,
         status: session.status,
         archived,
-        comments: session.comments.length,
+        comments: session.visual ? (session.visual.messages?.length ?? 0) + session.visual.cases.flatMap(c => c.results).filter(r => r.correction).length : session.comments.length,
         activities: session.activities?.length ?? 0,
         updatedAt: session.updatedAt,
       });

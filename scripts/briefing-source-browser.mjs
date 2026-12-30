@@ -22,7 +22,14 @@ try {
     await page.locator('#diff-tab').click();
     await page.locator('#diff-renderer').selectOption(renderer);
     await page.locator('#briefing-tab').click();
+    await page.getByRole('button', { name: 'Full document', exact: true }).click();
     await page.locator('[data-briefing-section="boundaries"]').click();
+    if (renderer === 'monaco') {
+      // Let the excerpts above the diagram finish sizing before targeting its nodes.
+      await page.locator('#briefing-view .briefing-canvas iframe').first().scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => [...document.querySelectorAll('#briefing-view .briefing-code-slot:has(iframe)')]
+        .every(slot => slot.getAttribute('aria-busy') === 'false'));
+    }
     await page.frameLocator('#briefing-view .briefing-canvas iframe').first().locator('g[data-node-id="receipt"]').click();
     const selected = page.locator('#briefing-inspector [data-evidence-element="receipt"] .briefing-card-title');
     await page.locator('#briefing-inspector [data-evidence-element="receipt"] .briefing-card-title[aria-pressed="true"]').waitFor();

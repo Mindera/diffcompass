@@ -10,6 +10,8 @@
     <link rel="manifest" href="/brand/site.webmanifest" />
     <script src="/theme.js"></script>
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/whats-new.css">
+    <script src="/whats-new.js"></script>
   </head>
   <body>
     <header class="topbar">
@@ -101,6 +103,7 @@
             </section>
             <section class="settings-section settings-actions">
               <strong>Application</strong>
+              <button id="whats-new-button" class="text-button" type="button">What’s new</button>
               <button id="about-button" class="text-button" type="button">About DiffCompass</button>
             </section>
           </div>
@@ -109,6 +112,10 @@
         <button id="checkpoint-button" class="button secondary" type="button">Checkpoint</button>
         <button id="focus-mode-toggle" class="button secondary" type="button" aria-pressed="false" title="Enter focus mode (Z)">Focus mode</button>
         <button id="shortcuts-button" class="button secondary" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">? Shortcuts</button>
+        <details id="mobile-tools" class="mobile-tools">
+          <summary class="button secondary" aria-label="More actions">•••</summary>
+          <div class="mobile-tool-list"></div>
+        </details>
         <div id="review-actions" class="review-actions">
           <button id="review-actions-toggle" class="button secondary review-actions-toggle" type="button" aria-expanded="false" aria-controls="review-options">Review <span aria-hidden="true">▾</span></button>
           <div id="review-options" class="review-options">
@@ -284,7 +291,9 @@
           <div id="activity-list" class="activity-list"></div>
         </div>
         <div id="screenshots-view" class="review-view hidden" role="tabpanel" aria-labelledby="screenshots-tab">
-          <div class="flows-toolbar"><div><strong>Built output</strong><span class="muted">Images and videos supplied by the agent that launched this review.</span></div></div>
+          <div class="flows-toolbar"><div><strong>Built output</strong><span class="muted">Active visual reviews for this worktree and media attached to this review.</span></div></div>
+          <div id="live-visual-reviews"></div>
+          <div id="visual-panels"></div>
           <div id="screenshots" class="screenshot-gallery"></div>
         </div>
         <div id="pull-request-view" class="review-view hidden" role="tabpanel" aria-labelledby="pull-request-tab">
@@ -316,6 +325,13 @@
           <button id="show-tour-pane" type="button" role="tab" aria-selected="true" aria-controls="agent-tour-pane">Tour</button>
           <button id="show-questions-pane" type="button" role="tab" aria-selected="false" aria-controls="questions-pane" tabindex="-1">Questions <span id="questions-tab-count" class="count">0</span></button>
           <button id="show-comments-pane" type="button" role="tab" aria-selected="false" aria-controls="comment-drawer" tabindex="-1">Comments <span id="comments-tab-count" class="count">0</span></button>
+        </div>
+        <div class="focus-header">
+          <div class="focus-progress">
+            <span id="focus-segments" aria-hidden="true"></span>
+            <span id="focus-count" aria-live="polite"></span>
+          </div>
+          <button type="button" id="tour-details-toggle" aria-controls="tour-scroll" aria-expanded="false"><span>Tour details</span><span id="focus-findings"></span></button>
         </div>
         <section id="briefing-inspector" class="briefing-inspector hidden" aria-label="Briefing evidence"></section>
         <section id="agent-tour-pane" class="agent-tour-pane" role="tabpanel" aria-labelledby="show-tour-pane" tabindex="0">
@@ -371,6 +387,7 @@
             </section>
             <details id="tour-coverage" class="phase-files-details tour-coverage hidden"><summary><span>Not covered</span><span id="tour-coverage-count" class="count"></span></summary><p id="tour-coverage-summary"></p><ul id="tour-coverage-list"></ul></details>
             <article class="step-card">
+              <div id="focus-phase"></div>
               <div id="step-importance" class="eyebrow"></div>
               <p id="step-freshness" class="tour-freshness hidden" role="status"></p>
               <div id="step-anchor" class="anchor"></div>
@@ -404,6 +421,7 @@
           </details>
           </div>
           <div class="tour-controls">
+            <div class="focus-preview"><span>Next stop</span><strong id="focus-next"></strong></div>
             <div class="nav-buttons">
               <button id="previous-step" class="button secondary">Previous</button>
               <button id="next-step" class="button secondary">Next</button>
@@ -417,7 +435,7 @@
             <button id="new-question" class="questions-new" type="button"><span aria-hidden="true">＋</span> New question</button>
           </header>
           <div id="questions-body" class="questions-body hidden">
-            <label class="conversation-picker"><span class="conversation-picker-label">Conversation</span><select id="conversation-select"><option value="">New question</option></select></label>
+            <label class="conversation-picker"><span class="conversation-picker-label">Conversation</span><span class="conversation-control"><select id="conversation-select"><option value="">New question</option></select></span></label>
             <div id="questions-scroll" class="questions-scroll">
               <div id="question-scope" class="question-scope"></div>
               <div id="selection-pill" class="selection-pill hidden"></div>
@@ -428,7 +446,7 @@
             <div id="briefing-context" class="briefing-context hidden"></div>
             <div class="question-composer">
             <form id="chat-form" class="chat-form">
-              <textarea id="chat-input" rows="2" placeholder="Ask about this step or selected code…"></textarea>
+              <textarea id="chat-input" aria-label="Ask a question" rows="2" placeholder="Ask about this step or selected code…"></textarea>
               <button class="send-button" type="submit" aria-label="Send">↑</button>
             </form>
             </div>

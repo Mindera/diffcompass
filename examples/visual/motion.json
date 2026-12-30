@@ -1,0 +1,25 @@
+{
+  "title": "Saved trails · Remove a trail",
+  "cases": [{
+    "id": "remove-mirror-lake",
+    "platform": "Web",
+    "profile": { "device":"Compact phone", "width":360, "height":640, "textScale":100, "appearance":"Light" },
+    "steps": "Remove Mirror Lake. Compare the row collapse and when Undo appears.",
+    "reference": "reference.mp4",
+    "result": "result.mp4",
+    "referenceSource": "Chromium · 300 ms ease-out",
+    "source": "Chromium · 950 ms linear",
+    "comparisonNote": "Intentionally slower for this demo",
+    "decisions": [
+      { "text":"I deliberately slowed the collapse from 300 ms to 950 ms to show how delayed feedback feels.", "timeMs":1000,
+        "regions":[{"x":0.033,"y":0.372,"width":0.934,"height":0.072}] },
+      { "text":"I waited for the row to close before showing Undo.", "timeMs":1800,
+        "regions":[{"x":0.044,"y":0.884,"width":0.912,"height":0.079}] }
+    ],
+    "unverified": ["Reduced motion settings and focus after removal.", "Whether Undo restores the trail on a real device."],
+    "checks": [
+      { "name":"Undo visible by 1.2 seconds", "timeMs":1200, "origin":"Demo reference",
+        "status":"failed", "evidence":"The demo renderer starts showing Undo at 1.60 s in the result and 0.95 s in the reference." }
+    ]
+  }]
+}

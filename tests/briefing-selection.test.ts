@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 /** Exercise messages crossing in flight, with native focus observed asynchronously. */
-function harness(sequence: boolean) {
+function harness(sequence: boolean, schedule = (callback: () => void) => callback()) {
   let node: string | null = null, edge: string | null = null;
   let observe = () => {};
   const listeners = new Map<string, (event: any) => void>();
@@ -11,10 +11,19 @@ function harness(sequence: boolean) {
   const svgAttributes = new Set<string>();
   const messages: (string | null)[] = [];
   const parent = { postMessage(message: any) { if (message.type.endsWith("-select")) messages.push(message.elementId); } };
+  const highlighted = new Set<string>();
+  const targets = ["a", "b"].map(id => ({
+    dataset: id === "a" ? { nodeId: id } : { relationshipId: id },
+    classList: { toggle(name: string, active: boolean) {
+      if (name !== "briefing-active") return;
+      if (active) highlighted.add(id); else highlighted.delete(id);
+    } },
+  }));
   const svg = {
+    setAttribute(name: string) { svgAttributes.add(name); },
     addEventListener: (type: string, listener: (event: any) => void) => svgListeners.set(type, listener),
     removeEventListener() {}, hasAttribute: (name: string) => svgAttributes.has(name),
-    querySelectorAll: () => [], querySelector: () => null,
+    querySelectorAll: (selector: string) => selector === "[data-node-id], [data-relationship-id]" ? targets : [], querySelector: () => null,
   };
   const focus = {
     set(id: string) { node = id; edge = null; return true; },
@@ -28,11 +37,12 @@ function harness(sequence: boolean) {
     removeEventListener() {},
   };
   const document = {
+    createElement: () => ({}), head: { append() {} },
     readyState: "complete", documentElement: { setAttribute() {} },
     querySelector: (selector: string) => selector === ".diagram-container" ? { querySelector: () => svg } : svg,
   };
   const runtime = readFileSync(new URL(sequence ? "../public/sequence-walkthrough.js" : "../public/briefing-diagram.js", import.meta.url), "utf8");
-  runInNewContext(runtime, { window, document, setTimeout: (callback: () => void) => callback(), MutationObserver: class {
+  runInNewContext(runtime, { window, document, setTimeout: schedule, ResizeObserver: class { observe() {} disconnect() {} }, MutationObserver: class {
     constructor(callback: () => void) { observe = callback; }
     observe() {} disconnect() {}
   } });
@@ -42,7 +52,7 @@ function harness(sequence: boolean) {
   ], false, true);
   else window.installBriefingDiagram([{ id: "a", kind: "components" }, { id: "b", kind: "connections" }]);
   return {
-    messages,
+    messages, highlighted,
     selected: () => edge ?? node,
     startRoutePicking() { svgAttributes.add('data-route-picking'); observe(); },
     native(id: string) { if (!sequence && id === "a") focus.set(id); else focus.inspectRelationshipById(id); observe(); },
@@ -97,3 +107,28 @@ for (const sequence of [false, true]) {
     expect(viewer.selected()).toBeNull();
   });
 }
+
+test("a deferred map click cannot repeat a native selection or override newer evidence", () => {
+  const pending: (() => void)[] = [];
+  const viewer = harness(false, callback => { pending.push(callback); });
+  viewer.activate("a");
+  viewer.native("a");
+  pending.shift()!();
+  expect(viewer.messages).toEqual(["a"]);
+
+  viewer.activate("a");
+  viewer.command("b");
+  pending.shift()!();
+  expect(viewer.selected()).toBe("b");
+  expect(viewer.messages).toEqual(["a"]);
+});
+
+test("diagram highlights follow local clicks, host changes and clearing", () => {
+  const viewer = harness(false);
+  viewer.activate("a");
+  expect([...viewer.highlighted]).toEqual(["a"]);
+  viewer.command("b");
+  expect([...viewer.highlighted]).toEqual(["b"]);
+  viewer.command(null);
+  expect(viewer.highlighted.size).toBe(0);
+});

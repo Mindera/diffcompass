@@ -45,6 +45,7 @@ try {
   assert.equal(await page.evaluate(() => window.initialRendererPreference), null, 'New port starts without a browser preference');
   assert.equal(await page.locator('#diff-renderer').inputValue(), 'monaco');
   await page.locator('#briefing-tab').click();
+  await page.getByRole("button", {name:"Full document", exact:true}).click();
   const source = page.locator('#briefing-view [data-evidence-id="subtotal-body"]');
   await source.scrollIntoViewIfNeeded();
   await source.locator('.briefing-code-frame:not([hidden])').waitFor();

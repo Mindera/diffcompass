@@ -1,6 +1,6 @@
 # Roadmap
 
-Canonical delivery state for v2.8.1, including the v2.1.0 feature baseline
+Canonical delivery state for v2.9.0, including the v2.1.0 feature baseline
 and the changes below.
 [README](README.md#run) gives entry points,
 [the feature catalogue](docs/features.md) describes them, and
@@ -10,11 +10,26 @@ retains earlier milestones.
 
 ## Released baseline
 
-The latest release is [v2.8.1](https://github.com/Mindera/diffcompass/releases/tag/v2.8.1).
+The latest release is [v2.9.0](https://github.com/Mindera/diffcompass/releases/tag/v2.9.0).
 The additions below are included. Tours, text/word diffs, Symbol Peek,
 conversations, findings, checkpoints, exports, dry runs, Archify maps and blast
 radius are already released. Static maps are not execution traces; dry runs
 are simulations.
+
+## Released in v2.9.0
+
+- **Introducing Visual Review.** See how a change looks and behaves
+  before you approve it. Ask your agent for a visual review or open
+  one from the Media tab.
+- Compare screenshots or play recordings in sync. Mark an area or a
+  moment to ask a question, request a fix and review the result in place.
+- **The guided tour has a new layout.** Move between stops with smoother
+  transitions, expand details inline and ask questions without losing
+  your place.
+- **Read the Briefing at your own pace.** Step through one section at a
+  time or open the full document.
+- **What’s New** shows what changed since your last update. Revisit
+  earlier releases in Settings.
 
 ## Released in v2.8.1
 
