@@ -156,7 +156,7 @@ try {
   assert.match(await page.locator("#github-review-confirmation-comments").textContent() ?? "", /1 selected inline comment, including 1 GitHub suggestion/);
   assert.equal(await page.locator("#github-review-confirmation-revision").textContent(), head.slice(0, 8));
   await page.screenshot({ path: "/tmp/diffcompass-suggestions-confirmation.png" });
-  await page.evaluate(() => (window as any).reviewTourTheme.set("dark"));
+  await page.locator("#theme-select").selectOption("dark", {force:true});
   await page.screenshot({ path: "/tmp/diffcompass-suggestions-confirmation-dark.png" });
   await page.locator("#cancel-github-review-confirmation").click();
   assert.deepEqual(await payloads(), []);
