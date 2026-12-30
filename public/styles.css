@@ -1390,7 +1390,7 @@ kbd { display: inline-block; min-width: 1.5em; border: 1px solid var(--border-ho
     #focus-next { color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nav-buttons { margin: 0 0 0 auto; gap: 8px; }
     .nav-buttons button { min-height: 38px; min-width: 94px; }
-    #next-step { min-width: 110px; background: var(--accent); color: var(--on-accent); }
+    #next-step { min-width: 120px; background: var(--accent); color: var(--on-accent); }
     .tour-code-note { display: none; }
     .diff-row.tour-anchor { filter: none; background-image: linear-gradient(90deg, var(--accent-wash), transparent); }
     .diff-row:not(.tour-anchor):not(:hover):not(:focus-within) { color: var(--text-soft); }
