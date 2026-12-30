@@ -27,8 +27,7 @@ are simulations.
   transitions, expand details inline and ask questions without losing
   your place.
 - **Read the Briefing at your own pace.** Step through one section at a
-  time or open the full document. Select a diagram element to see the
-  related code.
+  time or open the full document.
 - **What’s New** shows what changed since your last update. Revisit
   earlier releases in Settings.
 
