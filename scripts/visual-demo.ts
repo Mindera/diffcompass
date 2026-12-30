@@ -26,7 +26,7 @@ try {
   const tokenFile = join(directory,"bridge-token");
   await writeFile(tokenFile, bridge.token, { mode:0o600 });
   console.log("Saved Trails demo", url);
-  console.log("Capture requests are automated. Corrections require an attached agent. Bridge token file", tokenFile);
+  console.log("Capture requests are automated. Corrections and review messages require an attached agent. Bridge token file", tokenFile);
   if (!process.argv.includes("--no-open")) await prepareAndOpenReviewPage(undefined, url);
   while (session.status === "open" && !stop.signal.aborted) {
     // Leave corrections unclaimed for the implementing agent.

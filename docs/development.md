@@ -187,6 +187,12 @@ bun run verify
 bun run build:release
 ```
 
+When bumping `package.json`, add a `## Released in vX.Y.Z` section to
+`ROADMAP.md` with short, user-facing `- ` bullets. Keep earlier release sections.
+The What’s New dialog uses these bullets directly, including any skipped
+versions. Inline code and bold text are supported. Link labels appear as text.
+The release test checks that the current version has notes.
+
 Pushing a matching `v*` tag runs the full suite, builds all six platform
 archives, and creates a GitHub Release carrying them with `install.sh`,
 `install.ps1` and `checksums.txt`. A final job then installs that release on

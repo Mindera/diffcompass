@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { loadVisualReview, validVisualReview } from "../src/visual.ts";
+import { loadVisualReview, validVisualReview, unlinkedDecisionCases } from "../src/visual.ts";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
@@ -101,7 +101,7 @@ test("the implementing agent guide links from the skill and its example loads as
   for (const command of ["--mode visual --attached --open", "bridge next", "bridge respond", "bridge ack"]) {
     expect(guide).toContain('bun run "$CLI" ' + command);
   }
-  for (const kind of ["visual.capture", "visual.correction", "review.closed"]) expect(guide).toContain(kind);
+  for (const kind of ["visual.capture", "visual.correction", "visual.message", "review.closed"]) expect(guide).toContain(kind);
   const example = guide.match(/```json\n([\s\S]*?)\n```/)?.[1];
   if (!example) throw new Error("Missing Visual Review example");
   const directory = await mkdtemp(join(tmpdir(), "visual-guide-"));
@@ -114,7 +114,17 @@ test("the implementing agent guide links from the skill and its example loads as
     }
     const { review, screenshots } = await loadVisualReview(file, [], join(directory,"session.json"));
     expect(validVisualReview(review, screenshots)).toBe(true);
-    expect(review.cases[0].results[0].checks).toHaveLength(1);
+    const result = review.cases[0].results[0];
+    expect(result.checks).toHaveLength(1);
+    expect(unlinkedDecisionCases(review)).toEqual([]);
+    const [decision] = result.decisions;
+    if (typeof decision === "string") throw new Error("Expected a linked button decision");
+    const [box] = decision.regions;
+    expect([box.x*360, box.y*640, box.width*360, box.height*640].map(Math.round)).toEqual([55,470,250,49]);
+    result.decisions = ["A visible choice", { text:"Another choice", regions:[] }];
+    expect(unlinkedDecisionCases(review)).toEqual(review.cases);
+    result.decisions = [];
+    expect(unlinkedDecisionCases(review)).toEqual([]);
   } finally {
     await rm(directory,{ recursive:true, force:true });
   }

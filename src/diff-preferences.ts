@@ -3,7 +3,10 @@ import { dirname, join, resolve } from "node:path";
 import { acquireSessionLock } from "./session-library.ts";
 import { isBriefingSectionOrder, isDiffRenderer, type BriefingPreferences, type DiffRenderer, type DiffViewPreferences, type SessionDiffPreferences } from "./types.ts";
 
+type ColorTheme = "system" | "dark" | "light";
+
 interface DiffPreferenceStore {
+  theme?: ColorTheme;
   schemaVersion: 1;
   repositories: Record<string, SessionDiffPreferences>;
   briefing?: BriefingPreferences;
@@ -60,6 +63,7 @@ async function loadStore(directory: string): Promise<DiffPreferenceStore> {
     return {
       schemaVersion: 1,
       repositories,
+      theme: value.theme === "dark" || value.theme === "light" || value.theme === "system" ? value.theme : undefined,
       briefing: validBriefingPreferences(value.briefing) ? structuredClone(value.briefing) : undefined,
       diffRenderer: isDiffRenderer(value.diffRenderer) ? value.diffRenderer : undefined,
     };
@@ -93,6 +97,17 @@ async function updateStore<T>(directory: string, update: (store: DiffPreferenceS
   });
   updateQueue = operation.then(() => undefined, () => undefined);
   return operation;
+}
+
+export async function loadColorTheme(directory: string) {
+  return (await loadStore(directory)).theme;
+}
+
+export function saveColorTheme(directory: string, theme: ColorTheme, migrate: boolean) {
+  return updateStore(directory, store => {
+    if (!migrate || !store.theme) store.theme = theme;
+    return store.theme;
+  });
 }
 
 export function diffPreferenceStoreDirectory(stateFile?: string): string | undefined {

@@ -1,0 +1,14 @@
+/* Keep the chevron inset consistently across browsers and compact controls. */
+@media (forced-colors: none) {
+  select:not([multiple], [size]) {
+    appearance: none;
+    /* Component padding and background shorthands must preserve the arrow. */
+    padding-right: 28px !important;
+    background-image:
+      linear-gradient(45deg, transparent 40%, currentColor 42% 60%, transparent 62%),
+      linear-gradient(-45deg, transparent 40%, currentColor 42% 60%, transparent 62%) !important;
+    background-size: 5px 5px !important;
+    background-position: right 15px center, right 10px center !important;
+    background-repeat: no-repeat !important;
+  }
+}

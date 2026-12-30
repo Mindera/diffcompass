@@ -1,3 +1,5 @@
+// @ts-expect-error Bun embeds the shared dropdown styles.
+import dropdownStyles from "../public/dropdowns.css" with { type: "text" };
 // @ts-expect-error Bun embeds the mobile comparison controls.
 import mobileScript from "../public/visual-mobile.js" with { type: "text" };
 // @ts-expect-error Bun embeds the synchronized playback controls.
@@ -51,9 +53,14 @@ import styles from "../public/styles.css" with { type: "text" };
 // @ts-expect-error Bun embeds the shared native/embedded map skin.
 import mapNodeStyles from "../public/map-nodes.css" with { type: "text" };
 // @ts-expect-error Bun's text loader embeds this JavaScript asset as a string.
+import newsScript from "../public/whats-new.js" with { type: "text" };
+// @ts-expect-error Bun embeds this browser asset as text.
+import newsStyles from "../public/whats-new.css" with { type: "text" };
+// @ts-expect-error Bun embeds this browser asset as text.
 import themeScript from "../public/theme.js" with { type: "text" };
 // @ts-expect-error Bun's text loader embeds the local browser runtime in release binaries.
 import mermaidScript from "mermaid/dist/mermaid.min.js" with { type: "text" };
+import { firstLaunch, releaseHistory } from "./whats-new.ts";
 import packageJson from "../package.json" with { type: "json" };
 import { ProcessError } from "./process.ts";
 import { ReviewError } from "./errors.ts";
@@ -63,8 +70,9 @@ import { diffScriptLanguage, diffSourceIdentity, diffSourceManifest, loadBriefin
 import { canUseShebang, highlightGroups, shebangLanguage, SYNTAX_THEMES, type HighlightGroup, type SyntaxTheme } from "./highlight.ts";
 import { resolveSymbolPeek } from "./symbol-peek.ts";
 import { ReviewSession } from "./session.ts";
-import { deleteReviewSession, listReviewSessions, resolveReviewSession, reviewSessionDirectory, updateReviewSessionMetadata } from "./session-library.ts";
-import { createUpdateService, type UpdateService } from "./update.ts";
+import { loadColorTheme, saveColorTheme } from "./diff-preferences.ts";
+import { liveVisualReviews, deleteReviewSession, listReviewSessions, resolveReviewSession, reviewSessionDirectory, updateReviewSessionMetadata } from "./session-library.ts";
+import { isNewerVersion, createUpdateService, type UpdateService } from "./update.ts";
 import { isBriefingSectionOrder, isDiffRenderer, type BriefingPreferences } from "./types.ts";
 import {
   enumValue,
@@ -90,14 +98,16 @@ const PUBLIC_FILES: Record<string, { body: BodyInit; contentType: string }> = {
   "visual-coverage.js": { body: String(coverageScript), contentType: "text/javascript; charset=utf-8" },
   "visual-compare.js": { body: String(comparisonScript), contentType: "text/javascript; charset=utf-8" },
   "visual.js": { body: String(visualScript), contentType: "text/javascript; charset=utf-8" },
-  "visual.css": { body: String(visualStyles), contentType: "text/css; charset=utf-8" },
+  "visual.css": { body: `${visualStyles}\n${dropdownStyles}`, contentType: "text/css; charset=utf-8" },
   "index.html": { body: String(indexHtml), contentType: "text/html; charset=utf-8" },
   "app.js": { body: String(diagramLabelsScript) + "\n" + String(semanticPresentationScript) + "\n" + String(semanticDiffScript) + "\n" + `${callTreeScript}\n${briefingReaderScript}` + "\n" + String(appScript) + "\n" + String(mapPresentationScript), contentType: "text/javascript; charset=utf-8" },
   "semantic-diff-notices.txt": { body: String(semanticDiffNotices), contentType: "text/plain; charset=utf-8" },
+  "whats-new.js": { body:String(newsScript), contentType:"text/javascript; charset=utf-8" },
+  "whats-new.css": { body:String(newsStyles), contentType:"text/css; charset=utf-8" },
   "theme.js": { body: String(themeScript), contentType: "text/javascript; charset=utf-8" },
   "sequence-walkthrough-host.js": { body: String(sequenceWalkthroughHost), contentType: "text/javascript; charset=utf-8" },
   "mermaid.min.js": { body: String(mermaidScript), contentType: "text/javascript; charset=utf-8" },
-  "styles.css": { body: `${styles}\n${callTreeStyles}\n${mapNodeStyles}\n${semanticDiffStyles}\n${briefingStyles}`, contentType: "text/css; charset=utf-8" },
+  "styles.css": { body: `${styles}\n${callTreeStyles}\n${mapNodeStyles}\n${semanticDiffStyles}\n${briefingStyles}\n${dropdownStyles}`, contentType: "text/css; charset=utf-8" },
 };
 const SECURITY_HEADERS = {
   "cache-control": "no-store",
@@ -169,7 +179,27 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
         if (request.method === "GET" && url.pathname === "/api/bridge/events") {
           const after = Math.max(0, Number(url.searchParams.get("after") ?? 0) || 0);
           const waitMs = Math.max(0, Number(url.searchParams.get("waitMs") ?? 0) || 0);
-          return json({ events: await session.bridge.eventsAfter(after, waitMs, request.signal, true) });
+          return json({ events: session.visual ? await session.bridge.readVisual(after,waitMs,request.signal)
+            : await session.bridge.eventsAfter(after, waitMs, request.signal, true) });
+        }
+        if (session.visual && request.method === "POST") {
+          if (url.pathname === "/api/bridge/claim") {
+            const input = await readJsonObject(request);
+            return json(await session.bridge.claimVisual(requiredString(input.eventId,"eventId",128)));
+          }
+          if (url.pathname === "/api/bridge/release" || url.pathname === "/api/bridge/ask") {
+            const input = await readJsonObject(request, 32 * 1024);
+            const id = requiredString(input.eventId,"eventId",128);
+            const leaseId = requiredString(input.leaseId,"leaseId",128);
+            if (url.pathname.endsWith("/ask")) await session.discussVisual(id,{leaseId,question:requiredString(input.message,"message",4000)});
+            else await session.bridge.transitionVisual(id,{leaseId});
+            return json({accepted:true});
+          }
+          if (url.pathname === "/api/bridge/update-case") {
+            const input = await readJsonObject(request,512 * 1024);
+            return json(await session.updateVisualCase(requiredString(input.caseId,"caseId",100),requiredString(input.image,"image",128),input,
+              input.stale === undefined ? undefined : requiredString(input.stale,"stale",1000)));
+          }
         }
         if (request.method === "POST" && url.pathname === "/api/bridge/respond") {
           const input = await readJsonObject(request, 512 * 1024);
@@ -222,7 +252,31 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
       }
 
       if (url.pathname.startsWith("/api/")) requireBrowserAuthorization(request, session);
+      if (url.pathname === "/api/whats-new") {
+        if (request.method === "GET") return json({version:packageJson.version,releases:releaseHistory});
+        if (request.method === "POST") {
+          const since = await firstLaunch(sessionDirectory);
+          return json(since ? {version:packageJson.version,since,releases:releaseHistory.filter(entry => isNewerVersion(entry.version,since))} : {releases:[]});
+        }
+      }
+      if (url.pathname === "/api/theme") {
+        if (request.method === "GET") return json({ theme:await loadColorTheme(sessionDirectory) });
+        if (request.method === "POST") {
+          const input = await readJsonObject(request);
+          exactKeys(input, ["theme", "migrate"]);
+          const theme = enumValue(input.theme, "theme", ["light", "dark", "system"]);
+          return json({ theme:await saveColorTheme(sessionDirectory, theme, input.migrate === true) });
+        }
+      }
       if (session.visual && url.pathname.startsWith("/api/")) {
+        if (request.method === "GET" && url.pathname === "/api/session" &&
+            url.searchParams.get("revision") === String(session.revision) && session.status === "open") {
+          // Claiming or releasing a request changes no review content or revision.
+          const visualClaims = session.bridge?.claimedVisualIds ?? [];
+          const visualProgress = session.bridge?.visualProgress ?? {};
+          if (Object.keys(visualProgress).length || url.searchParams.has("claimed")) return json({revision:session.revision,visualClaims,visualProgress});
+          return new Response(null, { status:204, headers:{"cache-control":"no-store"} });
+        }
         if (request.method === "POST" && url.pathname === "/api/visual/captures") {
           return json(await session.requestCapture(await readJsonObject(request)));
         }
@@ -230,12 +284,46 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
           const input = await readJsonObject(request);
           return json(await session.withdrawCapture(requiredString(input.id, "id", 100)));
         }
+        if (request.method === "POST" && url.pathname === "/api/visual/corrections/withdraw") {
+          const input = await readJsonObject(request);
+          exactKeys(input, ["id"]);
+          return json(await session.withdrawCorrection(requiredString(input.id, "id", 100)));
+        }
+        if (request.method === "POST" && url.pathname === "/api/visual/acceptance") {
+          const input = await readJsonObject(request);
+          if (Array.isArray(input.images)) {
+            exactKeys(input, ["eventId","images"]);
+            return json(await session.acceptVisualGroup(requiredString(input.eventId,"eventId",128),
+              input.images.map(image => requiredString(image,"image",128))));
+          }
+          exactKeys(input, ["caseId","image","action"]);
+          return json(await session.setVisualAcceptance(requiredString(input.caseId,"caseId",100),
+            requiredString(input.image,"image",128),enumValue(input.action,"action",["accept","undo"]) === "accept"));
+        }
+        if (request.method === "POST" && url.pathname === "/api/visual/answer") {
+          const input = await readJsonObject(request,13 * 1024 * 1024);
+          if (input.followUp !== undefined) {
+            exactKeys(input,["id","followUp","comparison"]);
+            return json(await session.discussVisual(requiredString(input.id,"id",128),{
+              comparison:input.comparison,followUp:requiredString(input.followUp,"followUp",4000)
+            }));
+          }
+          return json(await session.discussVisual(requiredString(input.id,"id",128),{
+            comparison:input.comparison,answer:requiredString(input.answer,"answer",4000), questionId:requiredString(input.questionId,"questionId",128)
+          }));
+        }
+        if (request.method === "POST" && url.pathname === "/api/visual/messages") {
+          const input = await readJsonObject(request);
+          exactKeys(input, ["note"]);
+          return json(await session.sendVisualMessage(requiredString(input.note,"note",4000)));
+        }
         if (request.method === "POST" && url.pathname === "/api/visual/corrections") {
-          return json(await session.requestCorrection(await readJsonObject(request, 256 * 1024)));
+          return json(await session.requestCorrection(await readJsonObject(request, 13 * 1024 * 1024)));
         }
         if (request.method === "POST" && url.pathname === "/api/close") {
           const input = await readJsonObject(request);
-          return json(await session.closeVisual(enumValue(input.outcome, "outcome", ["accepted", "cancelled"]), input.revision));
+          exactKeys(input, ["outcome","revision"]);
+          return json(await session.closeVisual(enumValue(input.outcome,"outcome",["accepted","cancelled"]),input.revision));
         }
         if (request.method !== "GET" || !(url.pathname === "/api/session" || url.pathname.startsWith("/api/screenshots/"))) {
           throw new HttpError(404, "Unavailable in visual review.");
@@ -424,6 +512,34 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
         });
         for (const [name, headerValue] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, headerValue);
         return response;
+      }
+      if (request.method === "GET" && url.pathname === "/api/visual-reviews") {
+        const reviews = await liveVisualReviews(sessionDirectory, session.comparison.repositoryRoot);
+        return json(reviews.map(({id,title,count}) => ({id,title,count})));
+      }
+      // A same-origin Media panel uses its host review's authorization. Resolve
+      // the actual destination from the worktree lock, never from a browser URL.
+      const panel = /^\/api\/visual-reviews\/([a-zA-Z0-9_-]+)\/(.+)$/.exec(url.pathname);
+      if (panel) {
+        const [,id,path] = panel;
+        const read = request.method === "GET" && (path === "session" || /^screenshots\/[a-zA-Z0-9-]+$/.test(path));
+        const write = request.method === "POST" && ["close","visual/acceptance","visual/answer","visual/messages","visual/captures","visual/withdraw","visual/corrections","visual/corrections/withdraw"].includes(path);
+        if (!read && !write) throw new HttpError(404,"Unknown visual action.");
+        const [match] = await liveVisualReviews(sessionDirectory,session.comparison.repositoryRoot,id);
+        if (!match) throw new HttpError(404,"This visual review is no longer available.");
+        const target = new URL(match.reviewUrl);
+        const headers = new Headers({"x-diffcompass-token":new URLSearchParams(target.hash.slice(1)).get("token")!});
+        if (write) {
+          headers.set("origin",target.origin);
+          headers.set("content-type","application/json");
+        }
+        const response = await globalThis.fetch(target.origin + "/api/" + path + url.search, {
+          method:request.method, headers, redirect:"error",
+          body:write ? JSON.stringify(await readJsonObject(request,["visual/answer","visual/corrections"].includes(path) ? 13 * 1024 * 1024 : 256 * 1024)) : undefined,
+        });
+        return new Response(response.body,{status:response.status,headers:{
+          ...SECURITY_HEADERS,"content-type":response.headers.get("content-type") || "application/octet-stream",
+        }});
       }
       if (request.method === "GET" && url.pathname === "/api/sessions") {
         return json(await listReviewSessions(sessionDirectory, url.searchParams.get("all") === "true"));
@@ -870,16 +986,26 @@ export function createRequestHandler(session: ReviewSession, sessionDirectory = 
         return new Response(monacoFile.body, { headers });
       }
       const shell = url.pathname === "/" || (previewRedirect && url.pathname === "/t");
-      const relative = shell ? (session.visual ? "visual.html" : "index.html") : url.pathname.replace(/^\//, "");
+      const visualPanel = !session.visual && url.pathname === "/visual-panel";
+      const relative = visualPanel ? "visual.html" : shell ? (session.visual ? "visual.html" : "index.html") : url.pathname.replace(/^\//, "");
       const publicFile = PUBLIC_FILES[relative];
       if (publicFile) {
         // Preview hosts can draw native controls over the web viewport without
         // reporting an inset. Mark this explicit launch mode, not a guessed UA.
-        const body = shell && previewRedirect
+        let body = shell && previewRedirect
           ? String(publicFile.body).replace("<html ", '<html data-preview-host="true" ')
           : publicFile.body;
+        if (shell || visualPanel) {
+          const theme = await loadColorTheme(sessionDirectory);
+          if (theme) body = String(body).replace('<html ', `<html data-preference="${theme}" `);
+        }
+        if (visualPanel) body = String(body).replace("<html ", '<html data-panel="true" ');
         const response = new Response(body, { headers: { "content-type": publicFile.contentType } });
         for (const [name, headerValue] of Object.entries(SECURITY_HEADERS)) response.headers.set(name, headerValue);
+        if (visualPanel) {
+          response.headers.set("x-frame-options","SAMEORIGIN");
+          response.headers.set("content-security-policy",SECURITY_HEADERS["content-security-policy"].replace("frame-ancestors 'none'","frame-ancestors 'self'"));
+        }
         return response;
       }
       return new Response("Not found", { status: 404, headers: SECURITY_HEADERS });

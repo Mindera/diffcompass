@@ -1,0 +1,34 @@
+#release-notes {
+  --news-ink:light-dark(#19263c,#e5ebf4);
+  --news-soft:light-dark(#465674,#b7c3d6);
+  --news-line:light-dark(#e0e6ef,#263245);
+  --news-accent:light-dark(#3349be,#b4b1ff);
+  width:min(94vw,540px); max-width:none; max-height:85dvh; padding:0;
+  color:var(--news-ink); background:light-dark(#fff,#0e1520);
+  border:1px solid var(--news-line); border-radius:16px; overflow:hidden;
+  box-shadow:0 20px 70px #020a2138; font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+#release-notes[open] { display:flex; flex-direction:column }
+#release-notes::backdrop { background:#070e2066 }
+#release-notes .release-top { padding:24px 26px 18px; background:linear-gradient(115deg,light-dark(#eff2ff,#1c2541),transparent) }
+#release-notes .release-brand { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:700; letter-spacing:-.3px }
+#release-notes img { width:20px; height:20px }
+#release-notes .release-brand span { margin-left:auto; font-size:12px; color:var(--news-accent); padding:3px 9px; background:light-dark(#e6eaff,#282f51); border-radius:20px; letter-spacing:0 }
+#release-notes h2 { font-size:26px; letter-spacing:-.8px; line-height:1.2; margin:18px 0 0; color:inherit }
+#release-notes p { margin:5px 0 0; color:var(--news-soft); font-size:13px }
+#release-notes .release-list { overflow:auto; overscroll-behavior:contain; padding:0 26px; border-block:1px solid var(--news-line) }
+#release-notes details + details { border-top:1px solid var(--news-line) }
+#release-notes summary { cursor:pointer; padding:13px 0; color:var(--news-accent); font-weight:650 }
+#release-notes ul { margin:0; padding:0 0 18px 18px; color:var(--news-soft); overflow-wrap:anywhere }
+#release-notes .release-list > ul { padding-top:18px }
+#release-notes li::marker { color:var(--news-accent) }
+#release-notes li + li { margin-top:10px }
+#release-notes strong { color:var(--news-ink) }
+#release-notes code { font-size:12px; color:var(--news-ink); white-space:normal }
+#release-notes .release-footer { display:flex; justify-content:flex-end; padding:16px 26px }
+#release-notes button { color:light-dark(white,#101325); background:light-dark(#3349be,#aaaaff); border:none; font-size:14px; font-weight:600; padding:10px 24px; border-radius:8px; cursor:pointer }
+#release-notes button:hover { filter:brightness(1.1) }
+#release-notes button:focus-visible { outline:2px solid var(--news-accent); outline-offset:3px }
+@media(max-width:520px) {
+  #release-notes .release-top,#release-notes .release-list,#release-notes .release-footer { padding-inline:17px }
+}

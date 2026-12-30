@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { resolveRepositoryRoot } from "./git.ts";
 import { loadPersistedSession } from "./store.ts";
+import { visualMotionGuidance, unlinkedDecisionCases, visualRegionGuidance } from "./visual.ts";
 import { ReviewSession } from "./session.ts";
 import { startServer } from "./server.ts";
 import packageJson from "../package.json" with { type: "json" };
@@ -47,7 +48,7 @@ function printHelp(): void {
 Usage:
   diffcompass [options]
   diffcompass doctor
-  diffcompass bridge context|next|respond|ack|renew|refresh [options]
+  diffcompass bridge context|next|watch|claim|release|ask|update-case|respond|ack|renew|progress|refresh [options]
   diffcompass pr URL|NUMBER [options]
   diffcompass sessions [list|resume|rename|archive|unarchive|delete|prune]
   diffcompass update [--version VERSION] [--minimal]
@@ -63,6 +64,9 @@ Options:
                        tour: prepare the briefing and tour
                        visual: compare captures with the attached agent
   --visual-file PATH   Visual cases JSON (or pass reference and result via --media twice)
+                       Check each pair for equal pixel dimensions. Recapture at the intended viewport. Never stretch.
+                       Link visible decisions to result regions with {text, regions:[{x,y,width,height}]}
+                       Measure fractions from the top left for each fresh capture.
   --start-tour         Alias for --mode tour
                        (default for --attached --open on new sessions)
   --no-findings        Skip finding generation for this review session
@@ -338,7 +342,14 @@ try {
 const deferReviewUrl = options.open && prepareReading;
 if (!deferReviewUrl) console.log(`DiffCompass: ${reviewUrl}`);
 console.log(`Repository: ${session.comparison.repositoryRoot}`);
-if (launchMode === "visual") console.log(`Visual review: ${session.visual?.title}`);
+if (session.visual) {
+  console.log(`Visual review: ${session.visual.title}`);
+  if (session.status === "open") console.log(visualMotionGuidance);
+  const unlinked = unlinkedDecisionCases(session.visual);
+  if (unlinked.length) {
+    console.warn(`Visual Review: ${unlinked.length} ${unlinked.length === 1 ? "case has" : "cases have"} decisions but no highlight regions (e.g. ${unlinked[0].id}). ${visualRegionGuidance}`);
+  }
+}
 else {
   console.log(`Comparison: ${session.comparison.base} (${session.comparison.mergeBase.slice(0, 8)}) → working tree`);
   console.log(`Tour agents: ${session.agentAdapters.map((adapter) => adapter.label).join(", ") || "none detected"}`);

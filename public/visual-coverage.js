@@ -39,10 +39,11 @@ function updateCoverage(review, status, count) {
   for (const request of requests) {
     const row = element("div", "");
     row.className = "capture-request";
-    row.append(element("strong", request.platform + " · " + request.profile.device),
+    row.dataset.request = request.id;
+    row.append(element("strong", [request.recording && "Recording", request.state, request.platform, request.profile?.device].filter(Boolean).join(" · ")),
       element("small", request.configuration), element("small", request.steps));
     const state = element("small", request.unavailable ? "Unavailable · " + request.unavailable
-      : status === "open" ? "Awaiting agent" : "Cancelled");
+      : requestStatus(request.id));
     state.className = request.unavailable ? "warning" : "request-status";
     row.append(state);
     if (status === "open") {
@@ -50,10 +51,11 @@ function updateCoverage(review, status, count) {
       remove.onclick = () => submit(async () => {
         session = await (await api("visual/withdraw", { id:request.id })).json();
         navigation();
+        mobile.update();
       });
       if (request.unavailable) {
         const retry = element("button", "Retry");
-        retry.onclick = () => openProfile(request);
+        retry.onclick = () => request.recording ? openRecording(request) : openProfile(request);
         row.append(retry);
       }
       row.append(remove);
@@ -109,12 +111,13 @@ function openProfile(retry) {
   appearance.value = p?.appearance || "Light";
   textScale.value = p?.textScale || 100;
   steps.value = base.steps;
+  form.elements.state.value = base.state || "";
   $("#dismissCapture").onclick = () => dialog.close();
   form.onsubmit = event => {
     event.preventDefault();
     if (busy) return;
     const data = {
-      baseId:retry?.baseId || base.id, retryId:retry?.id, platform:platform.value, steps:steps.value,
+      baseId:retry?.baseId || base.id, retryId:retry?.id, platform:platform.value, steps:steps.value, state:form.elements.state.value.trim(),
       profile:{ device:device.value, width:width.valueAsNumber, height:height.valueAsNumber,
         textScale:textScale.valueAsNumber, appearance:appearance.value },
     };
@@ -124,6 +127,7 @@ function openProfile(retry) {
         session = await (await api("visual/captures", data)).json();
         dialog.close();
         navigation();
+        mobile.update();
       } catch (e) {
         errorBox.hidden = false;
         errorBox.textContent = e.message;
@@ -134,3 +138,35 @@ function openProfile(retry) {
 }
 
 document.querySelector("#requestCapture").onclick = () => openProfile();
+
+function openRecording(retry) {
+  if (busy) return;
+  mobile.close();
+  const base = retry ? session.visual.cases.find(c => c.id === retry.baseId) : current();
+  const dialog = $("#recordingDialog"), form = dialog.querySelector("form");
+  const error = $("#recordingError"), steps = form.elements.steps;
+  const send = form.querySelector('[type="submit"]');
+  $("#recordingCase").textContent = trackerLabel({item:base});
+  steps.value = retry?.steps || (base.steps === "Not supplied" ? "" : base.steps);
+  error.hidden = true;
+  form.querySelector('[type="button"]').onclick = () => dialog.close();
+  form.onsubmit = event => {
+    event.preventDefault();
+    submit(async () => {
+      send.disabled = true;
+      try {
+        session = await (await api("visual/captures", {
+          baseId:base.id,retryId:retry?.id,recording:true,steps:steps.value
+        })).json();
+        dialog.close();
+        navigation();
+        mobile.update();
+      } catch (e) {
+        error.hidden = false;
+        error.textContent = e.message;
+      } finally { send.disabled = false; }
+    });
+  };
+  dialog.showModal();
+  steps.focus();
+}

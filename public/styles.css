@@ -1134,6 +1134,9 @@ kbd { display: inline-block; min-width: 1.5em; border: 1px solid var(--border-ho
 .activity-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .pull-request-content { container-type: inline-size; max-width: 920px; margin: 0 auto; padding: 24px; line-height: 1.55; }
 .pull-request-content.wide { max-width: none; }
+.live-review { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin:16px 24px 0; padding:16px; background:var(--surface-card); border:1px solid var(--border); border-radius:10px; font-size:13px }
+.live-review div { flex:1 1 260px; min-width:0; overflow-wrap:anywhere }
+.live-review span { display:block; color:var(--text-soft); margin-top:5px; font-size:12px }
 .screenshot-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 18px; padding: 24px; }
 .media-empty { grid-column: 1 / -1; }
 .screenshot-card { min-width: 0; margin: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-card); }
@@ -1468,8 +1471,7 @@ button:focus-visible, summary:focus-visible, select:focus-visible, textarea:focu
 .questions-scroll .chat-messages { margin-top: 10px; }
 .conversation-picker { position: relative; display: grid; gap: 6px; min-width: 0; padding: 5px 14px 12px; color: var(--muted); }
 .conversation-picker-label { color: var(--muted); font-size: 9px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
-.conversation-picker select { width: 100%; min-width: 0; height: 38px; appearance: none; border: 1px solid var(--border); border-radius: 9px; padding: 0 34px 0 11px; overflow: hidden; color: var(--text); background: var(--surface-control); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.conversation-picker::after { content: "⌄"; position: absolute; right: 25px; bottom: 22px; color: var(--muted); font-size: 14px; line-height: 1; pointer-events: none; }
+.conversation-picker select { width: 100%; min-width: 0; height: 38px; border: 1px solid var(--border); border-radius: 9px; padding: 0 11px; overflow: hidden; color: var(--text); background: var(--surface-control); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .conversation-picker:hover select { border-color: var(--border-hover); background: var(--surface-hover); }
 .question-composer { flex: 0 0 auto; padding: 8px 12px 12px; border-top: 1px solid var(--border); }
 .agent-tour-pane { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -1770,3 +1772,15 @@ button:focus-visible, summary:focus-visible, select:focus-visible, textarea:focu
 .tour-coverage button { text-align: left; overflow-wrap: anywhere; }
 .tour-coverage p { font-size: 13px; color: var(--muted); }
 #tour-reading-return { bottom: 110px; right: 16px; z-index: 30; }
+
+/* A comparison fills the Media tab. Hide code-specific controls while it is active. */
+body.visual-open #workspace { display:block }
+body.visual-open #workspace > :not(#diff-panel),
+body.visual-open #diff-panel > :not(#screenshots-view),
+body.visual-open #screenshots-view > :not(#visual-panels),
+body.visual-open .topbar .actions > :not(#settings-menu) { display:none !important }
+body.visual-open #diff-panel, body.visual-open #screenshots-view, body.visual-open #visual-panels { height:100%; overflow:hidden; padding:0 }
+#visual-panels iframe { display:block; width:100%; height:100%; border:0 }
+@media(max-width:900px) {
+  body.visual-open #workspace { height:calc(100dvh - var(--mobile-topbar-height,100px)) }
+}

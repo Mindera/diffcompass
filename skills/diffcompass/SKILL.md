@@ -9,7 +9,7 @@ Launch the requested review mode with `--attached` so generated content and revi
 
 ## Visual Review
 
-For a requested UI comparison, follow [the implementing agent workflow](VISUAL.md) through approval or cancellation. Launch with `--mode visual --attached --open` and `--visual-file` or two `--media` paths. Skip the code review mode question. For a local pilot use the specified checkout for launch and all bridge commands. Verify `--visual-file` in its help before starting.
+For motion changes, proactively include [paired MP4 recordings](VISUAL.md#record-motion-proactively) alongside screenshots. Capture the original interaction before editing when possible. For a requested UI comparison, follow [the implementing agent workflow](VISUAL.md) through approval or cancellation. Visual prompts use explicit claim and release. Follow the visual guide for background listening, questions and related captures. For a text-only question, answer in words. Each change request reaches you immediately and blocks approval until you return fresh evidence to its original event. Launch with `--mode visual --attached --open` and `--visual-file` or two `--media` paths. Skip the code review mode question. For a local pilot use the specified checkout for launch and all bridge commands. Verify `--visual-file` in its help before starting. [Check the dimensions of every pair](VISUAL.md#match-capture-dimensions) and recapture mismatches at the intended viewport. Never stretch captures. For every visible decision, [measure and verify result regions](VISUAL.md#link-visible-decisions) before launch and again for each new capture or correction.
 
 ## Launch a code review
 
@@ -109,7 +109,7 @@ diffcompass bridge respond --url URL --token-file TOKEN_FILE --event EVENT_ID --
 
 ### Coordinate concurrent prompts
 
-Handle `visual.capture` and `visual.correction` in the implementing session using [Serve the review](VISUAL.md#serve-the-review). The worker and fallback instructions below apply only to code reviews.
+Handle `visual.capture`, `visual.correction` and `visual.message` in the implementing session using [Serve the review](VISUAL.md#serve-the-review). The worker and fallback instructions below apply only to code reviews.
 
 The bridge may return several independently leased prompts in one batch. Act as
 the coordinator rather than processing that batch serially:

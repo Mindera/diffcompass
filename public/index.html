@@ -10,6 +10,8 @@
     <link rel="manifest" href="/brand/site.webmanifest" />
     <script src="/theme.js"></script>
     <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/whats-new.css">
+    <script src="/whats-new.js"></script>
   </head>
   <body>
     <header class="topbar">
@@ -101,6 +103,7 @@
             </section>
             <section class="settings-section settings-actions">
               <strong>Application</strong>
+              <button id="whats-new-button" class="text-button" type="button">What’s new</button>
               <button id="about-button" class="text-button" type="button">About DiffCompass</button>
             </section>
           </div>
@@ -284,7 +287,9 @@
           <div id="activity-list" class="activity-list"></div>
         </div>
         <div id="screenshots-view" class="review-view hidden" role="tabpanel" aria-labelledby="screenshots-tab">
-          <div class="flows-toolbar"><div><strong>Built output</strong><span class="muted">Images and videos supplied by the agent that launched this review.</span></div></div>
+          <div class="flows-toolbar"><div><strong>Built output</strong><span class="muted">Active visual reviews for this worktree and media attached to this review.</span></div></div>
+          <div id="live-visual-reviews"></div>
+          <div id="visual-panels"></div>
           <div id="screenshots" class="screenshot-gallery"></div>
         </div>
         <div id="pull-request-view" class="review-view hidden" role="tabpanel" aria-labelledby="pull-request-tab">

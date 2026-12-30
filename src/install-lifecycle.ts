@@ -243,3 +243,13 @@ export async function runLifecycleCommand(command: string, args: string[], envir
   if (command === "uninstall") return uninstall(args, environment);
   throw new Error(`Unknown lifecycle command: ${command}`);
 }
+
+// Older releases have no launch markers. Only use history belonging to the
+// running managed binary, never the history of an unrelated local install.
+export async function previousInstalledVersion(version:string, executable = process.execPath) {
+  const resolved = await realpath(executable).catch(() => executable);
+  const versionRoot = dirname(dirname(resolved));
+  if (basename(versionRoot) !== version || !/^diffcompass(?:\.exe)?$/i.test(basename(resolved))) return;
+  const history = await readHistory(dirname(versionRoot));
+  if (history.at(-1) === version) return history.at(-2);
+}

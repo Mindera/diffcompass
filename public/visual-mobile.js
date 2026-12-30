@@ -1,12 +1,12 @@
 "use strict";
 
-function createMobileReview($, comparison) {
+function createMobileReview($, comparison, showLatestTurn) {
   const compact = matchMedia("(max-width:760px)");
   const sheet = $("#reviewSheet"), body = $("#sheetContent"), pair = $(".pair");
   const layout = $("#mobileLayout"), zoom = $("#zoom");
   const nav = $("nav");
   const sections = {
-    profiles:[nav,$("#cancel")],
+    profiles:[$("#appearance"),nav,$("#cancel")],
     decisions:[$("#decisions").parentElement],
     checks:[$("#unverified").parentElement,$("#checks").parentElement],
     feedback:[$("#feedback")],
@@ -29,6 +29,7 @@ function createMobileReview($, comparison) {
     sheet.dataset.view = key;
     body.append(...sections[key]);
     sheet.showModal();
+    if (key === "feedback") showLatestTurn();
     body.scrollTop = 0;
   }
   sheet.oncancel = e => { e.preventDefault(); close(); };
@@ -106,7 +107,7 @@ function createMobileReview($, comparison) {
     const count = session.visual.requests?.length;
     $("#profilePicker").textContent = item.platform + " · " + title + (count ? " · " + count + (count === 1 ? " request" : " requests") : "");
     const d = draft();
-    const notes = queued().length + Number(hasDraft(d));
+    const notes = queued().length + Number(hasDraft(d)) + Number(!!reviewDraft.trim());
     $('[data-sheet="feedback"]').textContent = "Feedback" + (notes ? " (" + notes + ")" : "");
     const failed = result().checks.filter(c => c.status === "failed").length;
     $('[data-sheet="checks"]').classList.toggle("has-failure",!!failed);
@@ -127,7 +128,7 @@ function createMobileReview($, comparison) {
       if (points.size === 1 && !+zoom.value) swipeStart = {x:e.clientX,y:e.clientY};
       if (points.size !== 2) return;
       swipeStart = undefined;
-      const media = pane.querySelector("#reference,#result");
+      const media = pane.querySelector(pair.classList.contains("single") ? "#underlay" : "#reference,#result");
       const rect = media.getBoundingClientRect();
       const [a,b] = [...points.values()];
       const x = (a.x+b.x)/2, y = (a.y+b.y)/2;

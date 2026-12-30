@@ -4890,8 +4890,66 @@ function addDryRunScenario() {
   renderDryRuns();
 }
 
+let liveReviews = [];
+let discovery = 0;
+
+async function refreshVisualReviews() {
+  if (!state.session) return;
+  const request = ++discovery;
+  try {
+    const reviews = await api("/api/visual-reviews");
+    if (request !== discovery || JSON.stringify(reviews) === JSON.stringify(liveReviews)) return;
+    liveReviews = reviews;
+    const list = document.getElementById("live-visual-reviews");
+    list.innerHTML = reviews.map(review => `<article class="live-review">
+      <div><strong>${escapeHtml(review.title)}</strong><span>${review.count} ${review.count === 1 ? "case" : "cases"}</span></div>
+      <button class="button primary" type="button" data-review="${escapeHtml(review.id)}">Open visual review</button>
+    </article>`).join("");
+    list.querySelectorAll("button").forEach(button => {
+      button.onclick = () => openVisualReview(button.dataset.review);
+    });
+    void renderScreenshots();
+    renderActiveTab();
+  } catch (error) {
+    console.warn("Could not refresh visual reviews", error.message);
+  }
+}
+
+// Keep each open comparison mounted so drafts and zoom survive tab changes.
+let activeVisualPanel;
+function syncVisualPanel() {
+  const visible = state.activeTab === "screenshots" && !!activeVisualPanel;
+  document.body.classList.toggle("visual-open",visible);
+  for (const frame of document.querySelectorAll("#visual-panels iframe")) {
+    frame.classList.toggle("hidden",!visible || frame !== activeVisualPanel);
+  }
+}
+
+function openVisualReview(id) {
+  const panels = document.getElementById("visual-panels");
+  let frame = Array.from(panels.children).find(child => child.dataset.id === id);
+  if (!frame) {
+    frame = document.createElement("iframe");
+    frame.dataset.id = id;
+    frame.title = "Visual Review";
+    frame.src = "/visual-panel?id=" + encodeURIComponent(id);
+    panels.append(frame);
+  }
+  activeVisualPanel = frame;
+  syncVisualPanel();
+}
+
+window.addEventListener("message",event => {
+  if (event.origin !== location.origin || !activeVisualPanel || event.source !== activeVisualPanel.contentWindow || event.data !== "visual-back") return;
+  activeVisualPanel = undefined;
+  syncVisualPanel();
+  void refreshVisualReviews();
+});
+
+window.addEventListener("focus", refreshVisualReviews);
+
 function availableTabs() {
-  return ["briefing", "diff", "archify", "dry-runs", "findings", "activity", "conversations", ...((state.session?.screenshots?.length || changedImageMedia().length) ? ["screenshots"] : []), ...(state.session?.pullRequest ? ["pull-request"] : [])];
+  return ["briefing", "diff", "archify", "dry-runs", "findings", "activity", "conversations", ...((activeVisualPanel || liveReviews.length || state.session?.screenshots?.length || changedImageMedia().length) ? ["screenshots"] : []), ...(state.session?.pullRequest ? ["pull-request"] : [])];
 }
 
 const MAP_VIEWS = ["archify", "call-flows", "sequence", "adaptive", "structural-blast-radius"];
@@ -4937,6 +4995,7 @@ function renderMapsNavigation() {
 }
 
 function renderActiveTab() {
+  syncVisualPanel();
   tourReading?.sync();
   document.getElementById("tour-reading-return").classList.toggle("hidden", !tourReadingReturn || state.activeTab !== "diff");
   if (state.activeTab === "screenshots" && !availableTabs().includes("screenshots")) state.activeTab = "diff";
@@ -4963,7 +5022,7 @@ async function renderScreenshots() {
   state.changedImageObserver = null;
   const screenshots = state.session?.screenshots ?? [];
   const changedImages = changedImageMedia();
-  const mediaCount = screenshots.length + changedImages.length;
+  const mediaCount = screenshots.length + changedImages.length + (liveReviews.length || Number(!!activeVisualPanel));
   elements["screenshots-tab-count"].textContent = String(mediaCount);
   elements["screenshots-tab-count"].classList.toggle("hidden", mediaCount === 0);
   elements["screenshots-tab"].classList.toggle("hidden", mediaCount === 0);
@@ -4973,6 +5032,10 @@ async function renderScreenshots() {
       URL.revokeObjectURL(url);
       state.screenshotUrls.delete(id);
     }
+  }
+  if (liveReviews.length && !screenshots.length && !changedImages.length) {
+    elements.screenshots.replaceChildren();
+    return;
   }
   if (mediaCount === 0) {
     elements.screenshots.innerHTML = '<p class="empty compact media-empty">No media is available for this review.</p>';
@@ -5922,6 +5985,7 @@ function renderSession() {
     elements["tour-intro-dialog"].querySelector(".tour-intro-scroll").scrollTop = briefingScroll;
   }
   void renderScreenshots();
+  if (!discovery) void refreshVisualReviews();
   renderActiveTab();
   elements["feedback-button"].classList.remove("hidden");
   const closed = !reviewIsOpen();
@@ -7417,8 +7481,8 @@ elements["regenerate-flows"].addEventListener("click", () => retrySequenceDiagra
 elements["regenerate-call-flows"].addEventListener("click", () => regenerateCallFlows());
 elements["flow-form"].addEventListener("submit", saveFlow);
 elements["cancel-flow"].addEventListener("click", () => elements["flow-dialog"].close());
-elements["theme-select"].value = window.reviewTourTheme.preference();
-elements["theme-select"].addEventListener("change", () => window.reviewTourTheme.set(elements["theme-select"].value));
+window.reviewTourTheme.bind(elements["theme-select"], data =>
+  api("/api/theme", data ? {method:"POST", body:JSON.stringify(data)} : {}), toast);
 elements["syntax-theme-select"].value = state.syntaxTheme;
 elements["syntax-theme-select"].addEventListener("change", () => {
   state.syntaxTheme = elements["syntax-theme-select"].value;
@@ -7880,7 +7944,10 @@ elements["conversation-list"].addEventListener("click", (event) => {
   const anchor = conversationThreads().find((thread) => thread.id === button.dataset.conversationCode)?.root.anchor;
   if (anchor) void showQuestionCode(anchor).catch(error => toast(error.message));
 });
-elements["screenshots-tab"].addEventListener("click", () => activateReviewTab("screenshots", renderScreenshots));
+elements["screenshots-tab"].addEventListener("click", () => {
+  void refreshVisualReviews();
+  activateReviewTab("screenshots", renderScreenshots);
+});
 elements["pull-request-tab"].addEventListener("click", () => activateReviewTab("pull-request", renderPullRequest));
 elements.flows.addEventListener("click", (event) => {
   const dryRun = event.target.closest("[data-open-dry-run-flow]");
@@ -8600,6 +8667,7 @@ state.monacoRenderer = createMonacoRenderer({
 try {
   state.session = await api("/api/session");
   renderSession();
+  window.startReleaseNotes();
   void checkForUpdate();
 } catch (error) {
   elements["connection-banner"].textContent = `Could not load this review: ${error.message}. Check that the server is running and reopen the URL printed in its terminal.`;

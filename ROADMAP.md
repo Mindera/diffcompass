@@ -1,6 +1,6 @@
 # Roadmap
 
-Canonical delivery state for v2.8.1, including the v2.1.0 feature baseline
+Canonical delivery state for v2.9.0, including the v2.1.0 feature baseline
 and the changes below.
 [README](README.md#run) gives entry points,
 [the feature catalogue](docs/features.md) describes them, and
@@ -10,11 +10,25 @@ retains earlier milestones.
 
 ## Released baseline
 
-The latest release is [v2.8.1](https://github.com/Mindera/diffcompass/releases/tag/v2.8.1).
+The latest release is [v2.9.0](https://github.com/Mindera/diffcompass/releases/tag/v2.9.0).
 The additions below are included. Tours, text/word diffs, Symbol Peek,
 conversations, findings, checkpoints, exports, dry runs, Archify maps and blast
 radius are already released. Static maps are not execution traces; dry runs
 are simulations.
+
+## Released in v2.9.0
+
+- **Introducing Visual Review.** You can now see how a code change
+  looks and behaves in your app before you approve it. Ask your agent
+  for a visual review or open one from the Media tab.
+- Compare a screen with its previous version or a design. Overlay the
+  screenshots to spot a shifted button, or slow down synchronized
+  recordings to see how a swipe animation changed.
+- Point to a detail on screen or pause on a video frame to ask a
+  question or request a fix. Your agent can reply and show the updated
+  result in the same review.
+- After each update, **What’s New** summarizes the releases you missed.
+  You can revisit earlier releases in Settings.
 
 ## Released in v2.8.1
 

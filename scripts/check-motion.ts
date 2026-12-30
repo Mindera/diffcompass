@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join,resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "playwright";
@@ -7,9 +7,19 @@ import { ReviewSession } from "../src/session.ts";
 import { startServer } from "../src/server.ts";
 
 const directory = await mkdtemp(join(tmpdir(),"motion-test-"));
+const demo = resolve("examples/visual");
+const manifest = await Bun.file(join(demo,"review.json")).json();
+for (const item of manifest.cases) {
+  item.reference = join(demo,item.reference);
+  item.result = join(demo,item.result);
+}
+const [pair] = manifest.cases.splice(3,1);
+manifest.cases.at(-1).steps = "Turn on Reduce Motion in Settings. Swipe the row.";
+const visualFile = join(directory,"review.json");
+await writeFile(visualFile,JSON.stringify(manifest));
 const session = await ReviewSession.create(directory, undefined, {
   launchMode:"visual", attached:true, stateFile:join(directory,"session.json"),
-  visualFile:resolve("examples/visual/review.json"),
+  visualFile,
 });
 const server = startServer(session,0,directory,true);
 const browser = await chromium.launch();
@@ -20,11 +30,34 @@ try {
   await page.goto("http://127.0.0.1:"+server.port+"/");
   await page.waitForSelector("#surface.active");
   assert.equal(await page.locator("#cases button").count(),3);
+  const shot = async (name:string) => {
+    if (process.env.VISUAL_SHOTS) await page.screenshot({path:join(process.env.VISUAL_SHOTS,name+".png")});
+  };
+  await shot("request-action");
+  await page.click("#requestRecording");
+  await page.fill("#recordingDialog textarea",pair.steps);
+  await shot("request-motion");
+  await page.setViewportSize({width:390,height:800});
+  await shot("request-phone");
+  await page.click("#recordingDialog [type=submit]");
+  await page.setViewportSize({width:1360,height:860});
+  await page.waitForSelector("#requestRecording:disabled");
+  const [request] = await session.bridge!.eventsAfter(0,2000,undefined,true);
+  assert(request.type === "agent.prompt" && request.kind === "visual.capture");
+  assert(JSON.parse(request.prompt.split("\n").at(-1)!).request.recording);
+  await session.replyToVisual(request.id,JSON.stringify({...pair,reducedMotion:true}),request.leaseId!);
+  await session.bridge!.ack(request.id,request.leaseId);
+  await page.waitForSelector("#recordings:enabled");
+  assert.equal(await page.locator("#cases button").count(),3);
   await page.click("#recordings");
   await page.waitForSelector("#motion:visible,#error:visible");
+  assert(await page.isVisible("#motionNotice"));
+  assert.equal(await page.locator("#cases .motion-setting").count(),2);
+  await shot("reduced-motion");
   assert.match(await page.innerText("#comparisonNote"),/Intentionally slower/);
   await page.getByText("844 × 390").click();
   await page.waitForSelector("#motion:visible");
+  assert(await page.isVisible("#motionNotice"));
   assert.equal(await page.locator("#result").evaluate(v => (v as HTMLVideoElement).videoWidth),844);
   await page.waitForFunction(() => [...document.querySelectorAll("video")].every(v => v.readyState >= 2 && !v.seeking));
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -32,8 +65,9 @@ try {
   await page.click("#screenshots");
   await page.waitForSelector("#surface.active");
   assert(await page.isHidden("#comparisonNote"));
+  assert(await page.isHidden("#motionNotice"));
   assert.equal(await page.locator("#result").evaluate(v => (v as HTMLImageElement).naturalWidth),844);
-  await page.getByText("Portrait · 160%").click();
+  await page.locator("#cases").getByText("Portrait · 160%").click();
   await page.waitForSelector("#surface.active");
   await page.click("#recordings");
   await page.waitForSelector("#motion:visible");
@@ -57,6 +91,17 @@ try {
   await page.keyboard.press(",");
   assert.deepEqual(await times(),[1,1]);
   await page.locator("#timeline").fill("1200");
+  const surface = (await page.locator("#surface.active").boundingBox())!;
+  await page.keyboard.down("Meta");
+  await page.mouse.move(surface.x+15,surface.y+20);
+  await page.mouse.down();
+  await page.mouse.move(surface.x+100,surface.y+90);
+  await page.mouse.up();
+  await page.keyboard.up("Meta");
+  assert.equal(await page.getAttribute("#selectArea","aria-pressed"),"false");
+  assert(await page.isVisible("#mark"));
+  assert.match(await page.innerText("#jumpTime"),/1.200/);
+  await page.click("#clear");
   await page.click("#pinTime");
   assert.match(await page.innerText("#jumpTime"),/1.200/);
   await page.click("#clear");
@@ -69,6 +114,7 @@ try {
   await page.mouse.move(x(.55),track.y+6,{steps:5});
   await page.mouse.up();
   assert(await page.isVisible("#rangeBand"));
+  assert.match(await page.innerText("#rangeHelp"),/Choose Mark range to attach it to your feedback/);
   assert(Math.abs(Number(await page.inputValue("#rangeStart"))-.9)<.025);
   assert(Math.abs(Number(await page.inputValue("#rangeEnd"))-1.65)<.025);
   async function dragEdge(selector:string, dx:number) {
@@ -123,8 +169,10 @@ try {
   assert.match(await page.innerText("#jumpTime"),/1.000/);
   await page.fill("#rangeEnd","1.6");
   assert.equal(await page.innerText("#pinTime"),"Apply range");
+  assert.match(await page.innerText("#rangeHelp"),/Choose Apply range/);
   await page.click("#pinTime");
   assert.match(await page.innerText("#jumpTime"),/1.600/);
+  assert.equal(await page.innerText("#rangeHelp"),"0.600 s attached to your feedback.");
   await page.fill("#rangeEnd","1.5");
   await page.click("#pinTime");
   await page.locator("#timeline").fill("1400");
@@ -168,11 +216,11 @@ try {
   assert.equal(correction.regions.length,1);
   assert.equal(correction.additional[0].timeMs,1800);
   assert.equal(correction.additional[0].note,"Show Undo earlier.");
-  await page.waitForSelector("#previous button");
-  await page.locator("#previous button").last().click();
+  const jumps = page.locator("#previous").getByRole("button",{name:/^Go to /});
+  await jumps.last().click();
   assert.deepEqual(await times(),[1.8,1.8]);
   assert.equal(await page.locator("#mark").count(),0);
-  await page.locator("#previous button").first().click();
+  await jumps.first().click();
   assert(await page.isVisible("#mark"));
   await session.replyToVisual(event.id,JSON.stringify({result:resolve("examples/visual/result.mp4"),source:"Test replay"}),event.leaseId!);
   await session.bridge!.ack(event.id,event.leaseId);
@@ -183,6 +231,19 @@ try {
   await page.setViewportSize({width:390,height:844});
   if (process.env.VISUAL_SHOTS) await page.screenshot({path:join(process.env.VISUAL_SHOTS,"motion-phone.png")});
   assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await page.setViewportSize({width:1360,height:860});
+  await page.click("#screenshots");
+  await page.waitForSelector("#surface.active");
+  const clip = session.visual!.cases.find(c => c.recordingFor)!;
+  await session.requestCorrection({caseId:clip.id,image:clip.results.at(-1)!.image,scope:"case",note:"Check timing"});
+  const [next] = await session.bridge!.eventsAfter(event.sequence,2000,undefined,true);
+  assert(next.type === "agent.prompt");
+  await session.discussVisual(next.id,{leaseId:next.leaseId!,question:"Which part?"});
+  const waiting = page.locator("#cases button").filter({hasText:"Recording · Waiting for your input"});
+  await waiting.waitFor();
+  await shot("recording-question");
+  await waiting.click();
+  await page.waitForSelector("#motion:visible");
   console.log("Verified synchronized playback, decision timing, marked feedback and replay.");
 } finally {
   await browser.close();

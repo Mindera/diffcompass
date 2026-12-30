@@ -3,10 +3,10 @@ import { ReviewError } from "./errors.ts";
 import type { AgentTransport, AgentTransportReply, BridgePromptKind } from "./agent.ts";
 import type { PersistedReviewSession, ReviewComment, ReviewDecisionIntent } from "./types.ts";
 
-type VisualPromptKind = "visual.correction" | "visual.capture";
+type VisualPromptKind = "visual.correction" | "visual.capture" | "visual.message";
 
 function isVisual(kind: BridgePromptEvent["kind"] | undefined): kind is VisualPromptKind {
-  return kind === "visual.correction" || kind === "visual.capture";
+  return kind === "visual.message" || kind === "visual.correction" || kind === "visual.capture";
 }
 
 export interface BridgePromptEvent {
@@ -15,6 +15,7 @@ export interface BridgePromptEvent {
   type: "agent.prompt";
   kind: BridgePromptKind | VisualPromptKind;
   prompt: string;
+  waitingForReviewer?: boolean;
   createdAt: string;
 }
 
@@ -36,6 +37,7 @@ export interface BridgeClosedEvent {
   note?: string;
   comments: ReviewComment[];
   reviewedTree?: string;
+  visualFeedback?: import("./visual.ts").VisualFeedback;
   createdAt: string;
 }
 
@@ -58,6 +60,7 @@ interface PendingPrompt {
 type PersistedPrompt = NonNullable<PersistedReviewSession["bridgePrompts"]>[number];
 
 interface EventLease {
+  claimedAt?: number;
   id: string;
   expiresAt: number;
 }
@@ -111,7 +114,7 @@ export class AttachedAgentBridge implements AgentTransport {
       if (record.acknowledged) this.acknowledged.add(record.event.id);
       else this.events.push(record.event);
     }
-    for (const lease of structuredClone(leases)) this.leases.set(lease.eventId, { id: lease.leaseId, expiresAt: lease.expiresAt });
+    for (const lease of structuredClone(leases)) this.leases.set(lease.eventId, { id: lease.leaseId, expiresAt: lease.expiresAt, claimedAt: lease.claimedAt });
   }
 
   setPersistence(callback: () => Promise<void>): void {
@@ -165,8 +168,30 @@ export class AttachedAgentBridge implements AgentTransport {
     return structuredClone([...this.promptRecords.values()]);
   }
 
+  get visualProgress() {
+    const now = Date.now();
+    const progress: Record<string, {stage:"pending"|"received"|"working"; since?:number; followUpStatus?:PersistedPrompt["followUpStatus"]}> = {};
+    for (const {event,response,receivedAt,pendingAt,followUpStatus} of this.promptRecords.values()) {
+      if (!isVisual(event.kind) || response !== undefined || event.waitingForReviewer) continue;
+      const lease = this.leases.get(event.id);
+      if (lease && lease.expiresAt > now) progress[event.id] = {stage:"working", since:lease.claimedAt};
+      else if (receivedAt !== undefined && (!lease || receivedAt >= lease.expiresAt)) {
+        progress[event.id] = {stage:"received", since:receivedAt};
+      } else progress[event.id] = {stage:"pending", since:lease?.expiresAt ?? pendingAt ?? Date.parse(event.createdAt)};
+      if (followUpStatus) progress[event.id].followUpStatus = followUpStatus;
+    }
+    return progress;
+  }
+
+  get claimedVisualIds(): string[] {
+    const now = Date.now();
+    return [...this.promptRecords.values()]
+      .filter(({event, response}) => isVisual(event.kind) && response === undefined && (this.leases.get(event.id)?.expiresAt ?? 0) > now)
+      .map(({event}) => event.id);
+  }
+
   get persistedLeases(): NonNullable<PersistedReviewSession["bridgeLeases"]> {
-    return [...this.leases].map(([eventId, lease]) => ({ eventId, leaseId: lease.id, expiresAt: lease.expiresAt }));
+    return [...this.leases].map(([eventId, lease]) => ({ eventId, leaseId: lease.id, expiresAt: lease.expiresAt, claimedAt: lease.claimedAt }));
   }
 
   async send(
@@ -221,9 +246,88 @@ export class AttachedAgentBridge implements AgentTransport {
     return published(event);
   }
 
-  async withdrawCapture(id: string) {
+  async readVisual(after: number, waitMs: number, signal: AbortSignal) {
+    const events = await this.eventsAfter(after, waitMs, signal, false, event =>
+      event.type === "review.closed" || (event.sequence > after && (
+        this.promptRecords.get(event.id)?.followUpStatus !== undefined ||
+        (this.leases.get(event.id)?.expiresAt ?? 0) <= Date.now())));
+    // Closed events still use the normal terminal acknowledgement protocol.
+    if (events.some(event => event.type === "review.closed")) {
+      return this.eventsAfter(after, 0, signal, true, event => event.type === "review.closed");
+    }
+    // A listener fetched this sequence. Repeated reads must not restart its clock.
+    const now = Date.now();
+    const changed = new Map<PersistedPrompt,Pick<PersistedPrompt,"receivedAt"|"followUpStatus">>();
+    for (const event of events) {
+      const record = this.promptRecords.get(event.id);
+      const expiry = this.leases.get(event.id)?.expiresAt ?? 0;
+      if (!record || record.committed || record.event.sequence !== event.sequence) continue;
+      const firstFetch = expiry <= now && (record.receivedAt === undefined || record.receivedAt < expiry);
+      if (!firstFetch && record.followUpStatus !== "queued") continue;
+      changed.set(record,{receivedAt:record.receivedAt,followUpStatus:record.followUpStatus});
+      if (firstFetch) record.receivedAt = now;
+      if (record.followUpStatus === "queued") record.followUpStatus = "fetched";
+    }
+    if (changed.size) {
+      try { await this.persistCheckpoint?.(); }
+      catch (error) {
+        for (const [record,previous] of changed) if (events.some(e => e.id === record.event.id && e.sequence === record.event.sequence)) Object.assign(record,previous);
+        throw error;
+      }
+    }
+    return events.map(event => this.promptRecords.get(event.id)?.committed ? {...event, awaitingAck:true} : event);
+  }
+
+  async claimVisual(id: string) {
+    const [claimed] = await this.eventsAfter(0, 0, undefined, true, event =>
+      event.type === "agent.prompt" && isVisual(event.kind) && event.id === id);
+    if (!claimed) throw new ReviewError("Request already claimed, waiting for the reviewer or unavailable.");
+    return {eventId:id, leaseId:claimed.leaseId, sequence:claimed.sequence, awaitingAck:!!this.promptRecords.get(id)?.committed};
+  }
+
+  async transitionVisual(id: string, change: {leaseId:string; pause?:boolean} | {conversation:unknown;followUp?:boolean}) {
     const record = this.promptRecords.get(id);
-    if (record?.event.kind !== "visual.capture" || record.committed) throw new ReviewError("This capture is no longer pending.");
+    if (!record || record.committed || this.disposed || !isVisual(record.event.kind)) throw new ReviewError("Request no longer pending.");
+    const event = record.event;
+    const before = {...event};
+    const lease = this.leases.get(id);
+    if ("conversation" in change) {
+      if (!!event.waitingForReviewer === !!change.followUp) throw new ReviewError("Conversation status changed.");
+      const index = event.prompt.lastIndexOf("\n") + 1;
+      const data = JSON.parse(event.prompt.slice(index));
+      data.correction.conversation = change.conversation;
+      const prompt = event.prompt.slice(0,index) + JSON.stringify(data);
+      if (prompt.length > 500000) throw new ReviewError("Conversation too long.");
+      event.prompt = prompt;
+      event.waitingForReviewer = false;
+    } else {
+      this.validateVisualReply(id, change.leaseId, !change.pause);
+      this.leases.delete(id);
+      event.waitingForReviewer = !!change.pause;
+    }
+    const {pendingAt,receivedAt,followUpStatus} = record;
+    if (!event.waitingForReviewer) event.sequence = ++this.sequence;
+    if ("conversation" in change && change.followUp) {
+      record.followUpStatus = "queued";
+    } else {
+      delete record.followUpStatus;
+      record.pendingAt = Date.now();
+      delete record.receivedAt;
+    }
+    try { await this.persistCheckpoint?.(); }
+    catch (error) {
+      Object.assign(record,{pendingAt,receivedAt,followUpStatus});
+      Object.assign(event,before);
+      event.waitingForReviewer = before.waitingForReviewer;
+      if (lease) this.leases.set(id,lease);
+      throw error;
+    }
+    this.notify();
+  }
+
+  async withdrawVisual(id: string, kind: "visual.capture" | "visual.correction") {
+    const record = this.promptRecords.get(id);
+    if (record?.event.kind !== kind || record.committed) throw new ReviewError("This request is no longer pending.");
     const lease = this.leases.get(id);
     this.promptRecords.delete(id);
     this.leases.delete(id);
@@ -239,10 +343,13 @@ export class AttachedAgentBridge implements AgentTransport {
     }
   }
 
-  validateVisualReply(eventId: string, leaseId: string) {
+  validateVisualReply(eventId: string, leaseId: string, releasing = false) {
     this.requireLease(eventId, leaseId);
     const record = this.promptRecords.get(eventId);
     if (!this.leases.has(eventId) || !record || !isVisual(record.event.kind)) throw new ReviewError("Claim the visual request before replying.");
+    if (!releasing && record.followUpStatus === "queued") {
+      throw new ReviewError("New reviewer message. Run bridge next --after 0 and read the updated correction before replying. Keep your lease.");
+    }
     return record.response;
   }
 
@@ -475,8 +582,9 @@ export class AttachedAgentBridge implements AgentTransport {
 
   async renew(eventId: string, leaseId: string): Promise<void> {
     this.requireLease(eventId, leaseId);
-    const previous = this.leases.get(eventId)!;
-    this.leases.set(eventId, { id: leaseId, expiresAt: Date.now() + 30 * 60 * 1_000 });
+    const previous = this.leases.get(eventId);
+    if (!previous) throw new ReviewError("Claim the event before renewing.");
+    this.leases.set(eventId, { ...previous, expiresAt: Date.now() + 30 * 60 * 1_000 });
     try {
       await this.persistCheckpoint?.();
     } catch (error) {
@@ -519,13 +627,13 @@ export class AttachedAgentBridge implements AgentTransport {
   async eventsAfter(after: number, waitMs = 0, signal?: AbortSignal, claim = false, accept?: (event: BridgeEvent) => boolean): Promise<Array<BridgeEvent & { leaseId?: string }>> {
     const available = () => {
       const now = Date.now();
-      const events = this.events.filter((event) => (!accept || accept(event)) && !(this.disposed && event.type === "agent.prompt" && isVisual(event.kind)) && (
+      const events = this.events.filter((event) => !(event.type === "agent.prompt" && event.waitingForReviewer) && (!accept || accept(event)) && !(this.disposed && event.type === "agent.prompt" && isVisual(event.kind)) && (
         event.sequence > after || !this.acknowledged.has(event.id)
       ) && (!claim || (this.leases.get(event.id)?.expiresAt ?? 0) <= now));
       if (!claim) return events;
       return events.map((event) => {
         const leaseId = crypto.randomUUID();
-        this.leases.set(event.id, { id: leaseId, expiresAt: now + 30 * 60 * 1_000 });
+        this.leases.set(event.id, { id: leaseId, claimedAt: now, expiresAt: now + 30 * 60 * 1_000 });
         return { ...event, leaseId };
       });
     };

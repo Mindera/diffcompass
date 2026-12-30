@@ -42,7 +42,7 @@ and unverified behaviours. Select a case to inspect the evidence and its source.
 At 760 CSS pixels or less, use the profile button below the header to switch
 configurations, request a capture or cancel the review. Swipe right for the
 reference and left for the result in Fit mode, or tap the two view buttons.
-The layout menu keeps side-by-side, stack, overlay and difference available
+The layout menu keeps side-by-side, stack and overlay available
 when the media supports them.
 
 Pinch to zoom. Drag to pan while zoomed, or choose **Select area** before
@@ -114,16 +114,33 @@ Regenerate the public clips with `bun scripts/record-trails.ts` using Chromium, 
 ## Compare captures
 
 Start **Side by side** or choose **Stack** for wider images. **Overlay** blends
-from the reference at 0% to the result at 100%. **Difference** highlights changed
-pixels in pink. Use **Zoom to change** to center the bounds of the changes.
-Both views require equal capture dimensions.
+from the reference at 0% to the result at 100%. Toggle **Difference** in the Overlay tools to highlight changed
+pixels in pink. Toggle it off to return to the same blend and alignment. Use **Zoom to change** to center the bounds of the changes.
+In **Overlay**, choose **Align result** to drag the result over the fixed
+reference. Use arrow keys for one pixel or Shift and an arrow for ten.
+Enter offsets, a uniform scale or a rotation, or turn by 90°. Choose **Crop**
+and drag a rectangle to restrict the comparison to that region. **Reset
+alignment** restores the original geometry. Adjustments stay in this tab
+per result. Feedback coordinates refer to the original result.
+
+Different sizes start at native scale with the top left corners aligned.
+Difference counts only overlapping pixels inside the crop. Rotation and
+scaling can introduce differences through resampling.
+
+When you send a correction, reply or follow-up in Overlay or Difference,
+the agent receives a marked PNG of the full comparison and the current
+settings. Difference includes the pixel counts and percentage. Large previews
+are reduced to fit 2 megapixels and 2,400 pixels per side. Switch to Side by
+side or Stack to send without a preview. Entire review messages stay text-only.
 
 Choose **Fit** or a zoom from 100% to 400%. At 100% each capture pixel occupies
 one CSS pixel. Scroll or drag either zoomed image to move both. **Reset zoom** returns both
 images to Fit and preserves your selections. Switching views keeps the zoom.
 Changing cases resets it.
 
-Choose **Select area** and drag on the result. Each drag adds a numbered area
+For a single area, hold **⌘** on Mac or **Ctrl** elsewhere and drag on the
+result. Release to return to normal panning. For repeated selections, choose
+**Select area** and drag on the result. Each drag adds a numbered area
 to the same correction, up to 12 areas. Hover over a draft box and click **×** to remove just that area. On touch
 screens the button stays visible. **Undo last** and **Clear all** are also available. Choose **Done selecting** or press Escape to return to panning.
 All areas share one note. [See multiple selections](../../docs/images/visual-selections.png).
@@ -134,6 +151,10 @@ side. An exact match does not approve a review or establish interaction behaviou
 
 [See the overlay](../../docs/images/visual-overlay.png) · [Inspect the pixel differences](../../docs/images/visual-difference.png)
 
+Before handoff, [check the actual dimensions of every pair](../../skills/diffcompass/VISUAL.md#match-capture-dimensions).
+Render again at the intended viewport and export scale. Never stretch an image
+to force a pixel match. Explain unavoidable mismatches in `comparisonNote`.
+
 ## Inspect an agent decision
 
 ![One pinned decision highlights three removal controls on the result](../../docs/images/visual-decisions.png)
@@ -143,13 +164,64 @@ Click or tap to pin them. Select an outline to return to the decision, or
 choose **Request a change** to attach every region to a correction. Escape
 unpins the highlight. Unverified behaviours and checks support the same controls.
 
-For a linked decision or unverified behaviour, replace the plain string with
+For every visible decision or unverified behaviour, [measure its targets](../../skills/diffcompass/VISUAL.md#link-visible-decisions) and use
 `{"text":"…","regions":[{"x":0.2,"y":0.7,"width":0.6,"height":0.1}]}`.
 Checks accept the same optional `regions` field. Use up to 12 rectangles per
 entry, measured on the result for that configuration and version. Divide
 horizontal coordinates and widths by capture width, and vertical coordinates
 and heights by capture height. Account for scroll and cropping. Leave out
 regions when the claim has no visible target. Fresh captures need fresh bounds.
+
+## Choose the scope of feedback
+
+- **Current case** — Type a correction without selecting an area or time. The
+  agent returns a new result for this case.
+- **Selection** — Mark an area or time, or pin a decision and choose **Request
+  a change**. Attach more decisions to combine them with manual areas. For
+  different recording times, use **Add another note**.
+- **Entire review** — Send a message across all cases, including those outside
+  the current filters. Replies appear in the same panel and leave captures
+  unchanged. Switch back to the case to continue its separate draft.
+
+Sent messages survive resume. Pending replies must arrive before approval.
+Unsent drafts are local to the open page.
+
+For changes involving motion the agent should include paired recordings
+up front. If a screenshot lacks them, choose **Request recording** and
+describe the gesture. Once the agent supplies both MP4s, switch between
+**Screenshots** and **Recordings** on that case.
+
+Check **Question only** and choose **Send question** for a written answer
+about the current capture or selection. The answer stays with that version
+in Feedback and the tracker. It preserves the capture and its acceptance.
+Leave the box unchecked to request a change with updated evidence.
+
+**Send feedback**, **Send question** and **Send message** deliver feedback immediately.
+The review stays open while the agent responds.
+
+Open **Feedback tracker** to see drafts, capture requests, corrections and
+review-wide conversations across all cases, including filtered cases.
+Choose **Message about entire review** there to start a general conversation.
+
+- **Pending** means the request is queued.
+- **In progress** means the agent has claimed the request. If the claim
+  expires before a reply, the request returns to Pending.
+- **Waiting for your input** means the agent asked a question. Choose
+  **Reply to agent** to clarify the same correction without withdrawing it.
+- **Out of date** means a related change invalidated a capture. The agent
+  can refresh it without a second correction. Approval waits for the update.
+- **Ready to verify** means the agent returned a new capture. Choose
+  **View update** to inspect it and use the version picker to compare with
+  the original. **Accept update** optionally marks that capture as accepted.
+  **Undo** clears the mark. A new capture needs its own mark. You can approve
+  the whole review without marking each update individually.
+- **Answered** shows the reply to a general message.
+
+Drafts, outstanding requests and viewing an older result prevent approval.
+Use the tracker to revisit them. Withdraw a correction only if you no longer
+want it. Withdrawal removes the marks and rejects late replies. When work
+is complete, the agent should return the updated capture to the original
+request so the review keeps its history.
 
 ## Try a correction
 
@@ -185,14 +257,29 @@ unverified behaviour and checks for each result. Each check names its origin,
 status (`passed`, `failed`, `inconclusive` or `unverified`) and evidence including
 who or what verified it.
 
-The session stores local copies of up to 60 images, including updates, with
-up to 20 cases including requests. Legacy `configuration` strings still work. Each PNG, JPEG, WebP or GIF can be up to 15 MiB.
+Use a distinct case ID for each state, platform and configuration. Add the same
+optional `"state": "After removal"` label to related cases across platforms
+(up to 160 characters). Large reviews fall back to grouping by steps when a
+state label is absent. Legacy `configuration` strings still work. Search and
+platform or status filters narrow the list. Approval covers all captured cases,
+including hidden ones.
+
+Each PNG, JPEG, WebP or GIF can be up to 15 MiB and each MP4 up to 100 MiB.
+The 6 GiB session media budget includes updates and reserves space for pending
+replies at the per-file maximum (one file per correction, two per new capture).
+The manifest and session JSON each have a 20 MiB limit.
+
+Run `bun run test:coverage` to exercise 23 states on two platforms with reused
+public demo captures, including filtering, correction, resume and approval.
 Use only captures suitable for sharing with the attached agent. Resume with
 the printed `--resume` command. A visual session cannot switch to a code review.
 
 ## Agent response
 
 Use the [attached bridge loop](../../skills/diffcompass/VISUAL.md#serve-the-review).
+Read with `next` or `watch`, then use `bridge claim` to start work on an event.
+`bridge release` returns it to Pending. Use `bridge ask` for clarification
+and `bridge update-case` for related captures.
 For a `visual.capture`, send the JSON below with two additional fields,
 `reference` (absolute path to the fresh reference) and `referenceSource`.
 If the requested state cannot be reproduced, send `{"unavailable":"reason"}`.
@@ -205,7 +292,10 @@ server's machine. Include updated evidence. Prior checks stay with the old versi
 {
   "result": "/absolute/path/to/updated.png",
   "source": "Chromium · demo v2",
-  "decisions": ["Removed the button width cap."],
+  "decisions": [{
+    "text": "I let the button grow to fit the text.",
+    "regions": [{"x":0.152778,"y":0.734375,"width":0.694444,"height":0.076563}]
+  }],
   "unverified": ["Focus after deletion and removal animation."],
   "checks": [{
     "name": "Show the full label at 160%",
@@ -216,5 +306,5 @@ server's machine. Include updated evidence. Prior checks stay with the old versi
 }
 ```
 
-Acknowledge the response with `bridge ack`, then keep polling. Only approval
+Acknowledge the response with `bridge ack`, then keep polling. Approval
 or cancellation ends a visual review.

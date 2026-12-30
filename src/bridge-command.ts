@@ -3,7 +3,7 @@ import { lstat, mkdir, open, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 interface BridgeOptions {
-  command?: "context" | "next" | "watch" | "respond" | "ack" | "renew" | "progress" | "refresh";
+  command?: "context" | "next" | "watch" | "claim" | "release" | "ask" | "update-case" | "respond" | "ack" | "renew" | "progress" | "refresh";
   url?: string;
   tokenFile?: string;
   after: number;
@@ -17,7 +17,7 @@ interface BridgeOptions {
 
 function parseBridgeOptions(args: string[]): BridgeOptions {
   const command = args.shift();
-  if (command && !["context", "next", "watch", "respond", "ack", "renew", "progress", "refresh"].includes(command)) {
+  if (command && !["context", "next", "watch", "claim", "release", "ask", "update-case", "respond", "ack", "renew", "progress", "refresh"].includes(command)) {
     throw new Error(`Unknown bridge command: ${command}`);
   }
   const options: BridgeOptions = { command: command as BridgeOptions["command"], after: 0, waitMs: 50_000 };
@@ -99,6 +99,7 @@ async function saveBridgeEvents(directory: string, batch: unknown[]) {
       sequence: typeof event.sequence === "number" ? event.sequence : undefined,
       id: typeof event.id === "string" ? event.id : undefined,
       leaseId: typeof event.leaseId === "string" ? event.leaseId : undefined,
+      ...(event.awaitingAck ? {awaitingAck:true} : {}),
       type: typeof event.type === "string" ? event.type : undefined,
       ...(event.type === "agent.prompt" && typeof event.kind === "string" ? { kind: event.kind } : {}),
     };
@@ -123,7 +124,7 @@ async function saveBridgeEvents(directory: string, batch: unknown[]) {
 export async function runBridgeCommand(args: string[]): Promise<number> {
   const options = parseBridgeOptions([...args]);
   if (!options.command) {
-    console.log("Usage: diffcompass bridge context|next|watch|respond|ack|renew|progress|refresh --url URL --token-file PATH [options]");
+    console.log("Usage: diffcompass bridge context|next|watch|claim|release|ask|update-case|respond|ack|renew|progress|refresh --url URL --token-file PATH [options]");
     return 0;
   }
   let result: unknown;
@@ -143,15 +144,21 @@ export async function runBridgeCommand(args: string[]): Promise<number> {
       result = await bridgeRequest(options, `/api/bridge/events?after=${options.after}&waitMs=${options.waitMs}`);
     } while (bridgeEvents(result).length === 0);
   }
-  else if (options.command === "respond") {
+  else if (options.command === "claim") {
+    if (!options.eventId) throw new Error("claim requires --event ID.");
+    result = await bridgeRequest(options, "/api/bridge/claim", {method:"POST",body:JSON.stringify({eventId:options.eventId})});
+  } else if (options.command === "update-case") {
+    if (!options.file) throw new Error("update-case requires --file PATH.");
+    result = await bridgeRequest(options,"/api/bridge/update-case",{method:"POST",body:await Bun.file(options.file).text()});
+  } else if (options.command === "respond") {
     if (!options.eventId || !options.leaseId || !options.file) throw new Error("respond requires --event ID, --lease LEASE_ID, and --file PATH.");
     result = await bridgeRequest(options, "/api/bridge/respond", { method: "POST", body: JSON.stringify({ eventId: options.eventId, leaseId: options.leaseId, message: await Bun.file(options.file).text() }) });
-  } else if (options.command === "ack" || options.command === "renew") {
+  } else if (options.command === "ack" || options.command === "renew" || options.command === "release") {
     if (!options.eventId || !options.leaseId) throw new Error(`${options.command} requires --event ID and --lease LEASE_ID.`);
     result = await bridgeRequest(options, `/api/bridge/${options.command}`, { method: "POST", body: JSON.stringify({ eventId: options.eventId, leaseId: options.leaseId }) });
-  } else if (options.command === "progress") {
-    if (!options.eventId || !options.leaseId || !options.file) throw new Error("progress requires --event ID, --lease LEASE_ID, and --file PATH.");
-    result = await bridgeRequest(options, "/api/bridge/progress", { method: "POST", body: JSON.stringify({ eventId: options.eventId, leaseId: options.leaseId, message: await Bun.file(options.file).text() }) });
+  } else if (options.command === "progress" || options.command === "ask") {
+    if (!options.eventId || !options.leaseId || !options.file) throw new Error(options.command + " requires --event ID, --lease LEASE_ID, and --file PATH.");
+    result = await bridgeRequest(options, "/api/bridge/" + options.command, { method: "POST", body: JSON.stringify({ eventId: options.eventId, leaseId: options.leaseId, message: await Bun.file(options.file).text() }) });
   } else {
     if (!options.eventId || !options.leaseId) throw new Error("refresh requires --event ID and --lease LEASE_ID.");
     const verification = options.verificationFile ? await Bun.file(options.verificationFile).text() : undefined;

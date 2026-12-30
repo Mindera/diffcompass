@@ -46,8 +46,6 @@ function createMotion($) {
         edge.setAttribute("aria-valuetext",formatTime(value));
       }
     }
-    $("#rangeHelp").textContent = range ? ((end-start)/1000).toFixed(3) + " s selected"
-      : "Drag on the timeline or enter start and end times.";
     updatePin();
   }
   function updatePin() {
@@ -56,6 +54,21 @@ function createMotion($) {
     const same = range && range.timeMs === d.timeMs && range.endTimeMs === d.endTimeMs;
     button.textContent = same ? "Marked" : range ? (d.timeMs !== undefined ? "Apply range" : "Mark range") : "Mark time";
     button.disabled = busy || !!same || !!d.target || (!range && !!areasOf(d).length);
+    const help = $("#rangeHelp");
+    if (range) button.setAttribute("aria-describedby","rangeHelp");
+    else button.removeAttribute("aria-describedby");
+    if (!range) {
+      help.textContent = "Drag on the timeline or enter start and end times.";
+      return;
+    }
+    const duration = ((range.endTimeMs-range.timeMs)/1000).toFixed(3) + " s";
+    help.textContent = duration + (same ? " attached to your feedback." : " selected.");
+    if (!same && editable() && !d.target) {
+      const action = document.createElement("strong");
+      action.textContent = button.textContent;
+      help.append(" Choose ", action, d.timeMs === undefined
+        ? " to attach it to your feedback." : " to update your feedback.");
+    }
   }
   new ResizeObserver(() => {
     if (range) selectRange(range.timeMs,range.endTimeMs,false);
@@ -271,7 +284,7 @@ function createMotion($) {
     seek(d.endTimeMs !== undefined && time >= d.timeMs && time <= d.endTimeMs ? time : d.timeMs);
     mark();
   }
-  $("#pinTime").onclick = () => { pin(true); mobile.open("feedback"); note.focus(); };
+  $("#pinTime").onclick = () => { showScope(false); pin(true); mobile.open("feedback"); note.focus(); };
   $("#jumpTime").onclick = () => jumpToNote(draft());
   function reset() {
     pause();

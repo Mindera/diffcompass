@@ -952,15 +952,19 @@ export interface PersistedReviewSession {
       sequence: number;
       id: string;
       type: "agent.prompt";
-      kind: "visual.capture" | "visual.correction" | "tour.outline" | "tour.explanation" | "review.question" | "issue.assessment" | "dry-run.plan" | "dry-run.trace";
+      kind: "visual.capture" | "visual.correction" | "visual.message" | "tour.outline" | "tour.explanation" | "review.question" | "issue.assessment" | "dry-run.plan" | "dry-run.trace";
       prompt: string;
+      waitingForReviewer?: boolean;
       createdAt: string;
     };
+    followUpStatus?: "queued" | "fetched";
+    pendingAt?: number;
+    receivedAt?: number;
     response?: string;
     acknowledged: boolean;
     committed: boolean;
   }>;
-  bridgeLeases?: Array<{ eventId: string; leaseId: string; expiresAt: number }>;
+  bridgeLeases?: Array<{ eventId: string; leaseId: string; expiresAt: number; claimedAt?: number }>;
   bridgeTerminalEvent?: {
     sequence: number;
     id: string;
@@ -970,6 +974,7 @@ export interface PersistedReviewSession {
     note?: string;
     comments: ReviewComment[];
     reviewedTree?: string;
+    visualFeedback?: import("./visual.ts").VisualFeedback;
     createdAt: string;
     acknowledged: boolean;
   };
