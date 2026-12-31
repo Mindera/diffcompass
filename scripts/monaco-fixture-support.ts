@@ -10,13 +10,15 @@ import { runProcess } from "../src/process.ts";
 // Resuming an arbitrary review must never opt a real repository into fixture
 // edits. Require an owned, standalone temporary fixture with no Git remotes.
 export async function assertEditablePrFixture(fixture: { repository: string; stateFile: string }) {
-  const root = await realpath(dirname(fixture.stateFile));
+  const root = await realpath(dirname(dirname(fixture.stateFile)));
+  if (await realpath(dirname(fixture.stateFile)) !== join(root, "sessions")) throw Error("Refusing to use an unowned fixture directory.");
   const withinTemp = relative(await realpath(tmpdir()), root);
   if (!withinTemp || withinTemp.startsWith("..") || isAbsolute(withinTemp)) throw Error("Editable PR fixtures must live in the system temporary directory.");
   const owned = await prepareTestFixture({ root }); // Existing marker/schema verification, never reset.
   const saved = await loadPersistedSession(owned.stateFile);
   if (await realpath(fixture.stateFile) !== owned.stateFile || await realpath(fixture.repository) !== owned.repository
-    || owned.repository !== join(root, "repository") || saved.repositoryRoot !== owned.repository
+    || owned.stateFile !== join(root, "sessions", "session.json")
+    || owned.repository !== join(root, "worktrees", "session", "workspace") || saved.repositoryRoot !== owned.repository
     || saved.pullRequest?.repository !== "fixture/checkout" || !saved.pullRequest.url.startsWith("https://example.invalid/")
     || saved.pullRequest.sourceRepositoryRoot !== owned.repository || saved.pullRequest.workspaceRoot !== owned.repository) {
     throw Error("Editable PR fixtures must reference only their owned synthetic repository.");

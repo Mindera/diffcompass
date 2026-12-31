@@ -732,8 +732,9 @@ export async function prepareTestFixture(options: { root?: string; reset?: boole
   }
   const root = resolve(options.root ?? join(tmpdir(), FIXTURE_DIRECTORY));
   const marker = join(root, ".diffcompass-fixture.json");
-  const repository = join(root, "repository");
-  const stateFile = join(root, "session.json");
+  // PR resume derives its owned workspace from the session filename.
+  const stateFile = join(root, "sessions", "session.json");
+  const repository = join(root, "worktrees", "session", "workspace");
   const exists = await pathExists(root);
   if (exists) {
     const metadata = await lstat(root);

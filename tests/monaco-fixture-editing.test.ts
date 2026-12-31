@@ -33,7 +33,7 @@ test("editable PR fixture validates ownership, paths, synthetic identity and Git
     await runProcess(["git", "remote", "remove", "origin"], fixture.repository);
     // Canonicalizing the session path must not permit a different repository.
     const linked = join(root, "linked"); await symlink(fixture.root, linked);
-    await expect(assertEditablePrFixture({ ...fixture, repository: other.repository, stateFile: join(linked, "session.json") })).rejects.toThrow("owned synthetic repository");
+    await expect(assertEditablePrFixture({ ...fixture, repository: other.repository, stateFile: join(linked, "sessions", "session.json") })).rejects.toThrow("owned synthetic repository");
     await expect(assertEditablePrFixture({ repository: root, stateFile: join(root, "session.json") })).rejects.toThrow("unowned fixture");
   } finally { await rm(root, { recursive: true, force: true }); }
 });

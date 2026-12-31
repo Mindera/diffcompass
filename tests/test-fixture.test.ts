@@ -87,6 +87,35 @@ test("materializes, resumes, and resets a complete deterministic tour fixture", 
   expect((await loadPersistedSession(reset.stateFile)).revision).toBe(4);
 });
 
+test("the CLI resumes the simulated PR and serves the checkout tour", async () => {
+  const parent = await mkdtemp(join(tmpdir(), "diffcompass-cli-fixture-"));
+  directories.push(parent);
+  const { stateFile } = await prepareTestFixture({ root: join(parent, "fixture") });
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/cli.ts"), "--resume", stateFile, "--start-tour"], {
+    env: { ...process.env, XDG_STATE_HOME: parent },
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  try {
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) throw new Error(await new Response(child.stderr).text());
+      const lock = await readFile(`${stateFile}.lock`, "utf8").then(JSON.parse).catch(() => null);
+      if (lock?.reviewUrl) {
+        const response = await fetch(lock.reviewUrl);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toContain("DiffCompass");
+        return;
+      }
+      await Bun.sleep(25);
+    }
+    throw new Error("The checkout tour did not start");
+  } finally {
+    child.kill();
+    await child.exited;
+  }
+}, 20_000);
+
 test("fixture launcher starts the persisted tour so prepare-ahead begins immediately", async () => {
   const launcher = await readFile(join(import.meta.dir, "..", "scripts", "test-fixture.ts"), "utf8");
   expect(launcher).toContain('fixture.stateFile,\n  "--start-tour",\n  ...forwarded');

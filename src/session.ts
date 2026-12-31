@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { basename, sep } from "node:path";
 import { unlink } from "node:fs/promises";
 import { motionSettingGuidance, visualMotionGuidance, correctionOrigin, saveComparison, visualMessageReply, visualDimensionGuidance, visualRegionGuidance, captureRequest, importCaptureReply, reservedBytes, importVisualReply, loadVisualReview, visualCorrection, type VisualReview } from "./visual.ts";
 import { captureTourEvidence, reconcileTourEvidence, tourCode, tourCoverage } from "./tour-evidence.ts";
@@ -928,7 +928,8 @@ export class ReviewSession {
       files: [], repositoryFiles: [], patch: "",
     } : await loadComparison(persisted?.repositoryRoot ?? cwd, persisted?.base ?? base, preferences.contextLines);
     if (persisted && (
-      comparison.repositoryRoot !== persisted.repositoryRoot ||
+      // Git for Windows reports forward slashes even for native Windows paths.
+      comparison.repositoryRoot.replaceAll("/", sep) !== persisted.repositoryRoot.replaceAll("/", sep) ||
       comparison.base !== persisted.base
     )) throw new ReviewError("The persisted review does not match the requested repository comparison.");
     const adapters: AgentAdapterOption[] = visual ? [] : structuredClone(defaults.agentAdapters ?? await discoverAgentAdapters(comparison.repositoryRoot));
