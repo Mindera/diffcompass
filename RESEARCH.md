@@ -1,11 +1,9 @@
 # DiffCompass feature inventory and research
 
-Inventory started 2026-10-03; current delivery/status refresh: 2026-10-08.
-The historical audits and isolated handoffs are preserved separately from the
-current merged main and published baseline. The
-[roadmap](ROADMAP.md) is the delivery-status index and the
-[README](README.md#capabilities) describes user entry points. A code symbol,
-passing test, local commit and published release are different kinds of evidence.
+This inventory records work from 3–8 October 2026. References to “current”
+features, branches and release status below refer to that period. See the
+[roadmap](ROADMAP.md) for delivery status and the [README](README.md#run)
+for current entry points.
 
 ## Current delivery and verification (2026-10-08)
 
@@ -16,7 +14,7 @@ cleanly and preserved the feature showcase; this branch's diff remains docs-only
 
 ### Published release v2.1.0
 
-Authenticated GitHub metadata confirms **[v2.1.0](https://github.com/rcosteira79/diffcompass/releases/tag/v2.1.0)**
+Authenticated GitHub metadata confirms **[v2.1.0](https://github.com/Mindera/diffcompass/releases/tag/v2.1.0)**
 was published on **2026-10-08 at 19:40:18 UTC**, neither draft nor prerelease.
 Annotated tag object `3782f7fe5668bb2e2af22b42126c309b016a7ecb` points to commit
 `d889a0bfdcd629213367ca6ec617436094a76769`. GitHub's comparison with inspected
@@ -142,11 +140,11 @@ parity. This docs task adds no viewer, model, resolver or generation workflow.
 
 | PR | Reported verification | Boundary |
 | --- | --- | --- |
-| [#5](https://github.com/rcosteira79/diffcompass/pull/5) | 779 tests passed, 8 skipped; full local Monaco Chrome suite reported passing. | Body retains draft-era text/manual gates; authenticated merged state establishes delivery, not closure of every historical gate. |
-| [#7](https://github.com/rcosteira79/diffcompass/pull/7) | 879 passed, 8 skipped; suggestion browser flow passed. Broader local 14/17; navigation CI failed a 60px phase assertion on feature and base. | No real GitHub suggestion review was published during validation; provider-shaped fixtures are not actual publication evidence. |
-| [#6](https://github.com/rcosteira79/diffcompass/pull/6) | 951 passed, 0 failed/skipped, 7,515 assertions/119 files; summary/tour/export/caption and compiled TS/TSX/Kotlin smoke reported passing. | Scripted explanation tests establish plumbing, not model prose quality. Later navigation correction is distinct from earlier failures. |
-| [#8](https://github.com/rcosteira79/diffcompass/pull/8) | 943 passed, 8 skipped, 0 failed; delayed-decode phase regression passed. | Test-only change; these counts belong to its snapshot. |
-| [#9](https://github.com/rcosteira79/diffcompass/pull/9) | 962 passed, 0 failed; 42 startup/phase/summary checks, 8 draft/recovery checks, before/after group and 12 corrected-fixture checks reported passing. Native macOS package/isolated install and six outside-checkout checks passed; seven CI checks reported passing. | Local macOS explorer-height assertion also failed with base renderer; retained separately. Package/browser/CI checks are PR-attributed, not rerun here. |
+| [#5](https://github.com/Mindera/diffcompass/pull/5) | 779 tests passed, 8 skipped; full local Monaco Chrome suite reported passing. | Body retains draft-era text/manual gates; authenticated merged state establishes delivery, not closure of every historical gate. |
+| [#7](https://github.com/Mindera/diffcompass/pull/7) | 879 passed, 8 skipped; suggestion browser flow passed. Broader local 14/17; navigation CI failed a 60px phase assertion on feature and base. | No real GitHub suggestion review was published during validation; provider-shaped fixtures are not actual publication evidence. |
+| [#6](https://github.com/Mindera/diffcompass/pull/6) | 951 passed, 0 failed/skipped, 7,515 assertions/119 files; summary/tour/export/caption and compiled TS/TSX/Kotlin smoke reported passing. | Scripted explanation tests establish plumbing, not model prose quality. Later navigation correction is distinct from earlier failures. |
+| [#8](https://github.com/Mindera/diffcompass/pull/8) | 943 passed, 8 skipped, 0 failed; delayed-decode phase regression passed. | Test-only change; these counts belong to its snapshot. |
+| [#9](https://github.com/Mindera/diffcompass/pull/9) | 962 passed, 0 failed; 42 startup/phase/summary checks, 8 draft/recovery checks, before/after group and 12 corrected-fixture checks reported passing. Native macOS package/isolated install and six outside-checkout checks passed; seven CI checks reported passing. | Local macOS explorer-height assertion also failed with base renderer; retained separately. Package/browser/CI checks are PR-attributed, not rerun here. |
 
 The old app 15/16, plain-iframe 14/16, outline-error/setup timeout, prototype
 badge timeout and socket failures remain below. Later checks do not erase them
@@ -207,17 +205,17 @@ Review branches is the concise entry point and
   `e19cd7e20ed21776cc0f9e0741e3e839cac283cb`. The docs branch was rebased on this
   commit; its own changes are confined to the five owned documentation files.
 - Authenticated `gh release view --repo rcosteira79/diffcompass` still reports
-  [v2.0.0](https://github.com/rcosteira79/diffcompass/releases/tag/v2.0.0), published
+  [v2.0.0](https://github.com/Mindera/diffcompass/releases/tag/v2.0.0), published
   `2026-09-29T11:09:45Z`, neither draft nor prerelease, at the previously verified
   peeled commit `ec3c045`. No newer release was reported. The installed command
   was not queried again; the 2.0.0 observation below is from 2026-10-04.
-- Authenticated `gh pr view 3` reports [PR #3](https://github.com/rcosteira79/diffcompass/pull/3)
+- Authenticated `gh pr view 3` reports [PR #3](https://github.com/Mindera/diffcompass/pull/3)
   merged at `2026-10-05T16:47:03Z`, merge commit `73f9247`. Git ancestry confirms
   `716edb8`, prerequisite `8262d97`, sequence extraction `0d22cbe` and follow-up
   `cc6f99b` are on remote main. This includes the earlier saved-excerpt preload
   work, the optional-guidedViews guard, native Call-flow consolidation, map
   preferences/tooltips/motion, impact repair and final-commentary filtering.
-- Authenticated `gh pr view 4` reports [PR #4](https://github.com/rcosteira79/diffcompass/pull/4)
+- Authenticated `gh pr view 4` reports [PR #4](https://github.com/Mindera/diffcompass/pull/4)
   merged at `2026-10-06T14:38:25Z`, merge commit `e19cd7e`, including `b0b9873`.
   It adds branching lifecycle layout and diagram source-return improvements.
   **Both PRs are merged but unreleased.**
@@ -1117,7 +1115,7 @@ Evidence: `public/app.js` (`savedCallFlows`, `archifyArtifacts`, `openCallFlow`,
 Fresh documentation-audit checks on 2026-10-04:
 
 - `gh release view --repo rcosteira79/diffcompass --json tagName,isDraft,isPrerelease,publishedAt,url`
-  reports [v2.0.0](https://github.com/rcosteira79/diffcompass/releases/tag/v2.0.0),
+  reports [v2.0.0](https://github.com/Mindera/diffcompass/releases/tag/v2.0.0),
   published `2026-09-29T11:09:45Z`, neither draft nor prerelease. Querying its
   assets returned six platform archives plus checksums.
 - `git rev-parse 'v2.0.0^{commit}'` resolves the annotated tag to

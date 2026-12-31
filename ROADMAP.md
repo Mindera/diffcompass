@@ -1,20 +1,28 @@
 # Roadmap
 
-Canonical delivery state for v2.9.1, including the v2.1.0 feature baseline
-and the changes below.
-[README](README.md#run) gives entry points,
-[the feature catalogue](docs/features.md) describes them, and
-[RESEARCH](RESEARCH.md#current-delivery-and-verification-2026-10-08) preserves
-dated checks, failures and assumptions. [Release history](docs/roadmap-history.md)
-retains earlier milestones.
+See [the latest release](https://github.com/Mindera/diffcompass/releases/latest),
+the [feature catalogue](docs/features.md) and the [getting started guide](README.md#run).
+[Release history](docs/roadmap-history.md) covers earlier milestones.
+[Research notes](RESEARCH.md) preserve dated experiments and handoffs.
+
+## Current work
+
+Use [open issues](https://github.com/Mindera/diffcompass/issues)
+and [open pull requests](https://github.com/Mindera/diffcompass/pulls)
+for live status. See the [release hardening backlog](#release-hardening-backlog)
+for remaining distribution work.
+
+At the 31 December 2026 review, two items were open.
+
+- [Checkout demo resume (#77)](https://github.com/Mindera/diffcompass/issues/77).
+  The [fixture](docs/development.md#checkout-fixture) now uses the workspace
+  layout required by the CLI. The fix is pending release.
+- [Claude adapter hardening (PR #78)](https://github.com/Mindera/diffcompass/pull/78).
+  Approved and awaiting merge by the owner.
 
 ## Released baseline
 
-The latest release is [v2.9.1](https://github.com/Mindera/diffcompass/releases/tag/v2.9.1).
-The additions below are included. Tours, text/word diffs, Symbol Peek,
-conversations, findings, checkpoints, exports, dry runs, Archify maps and blast
-radius are already released. Static maps are not execution traces; dry runs
-are simulations.
+Release notes appear newest first. Each section describes that version at release time.
 
 ## Released in v2.9.1
 
@@ -386,18 +394,11 @@ evidence; later successes do not erase them or certify every browser/device.
 pending merge. Its earlier implementation, verification and all 17 product
 assumptions remain in RESEARCH as historical evidence only.
 
-## Documentation review
+## Unconfirmed proposals
 
-`review/research-docs` contains only documentation and the offline feature guide.
-The safety snapshot `39206b4` and 668-test combined run are historical, not a
-merge/release candidate. Syntax and Monaco are now released; their old isolated
-counts do not validate their later expanded implementations.
-
-## In progress
-
-| Workstream | Extension of existing features | Status boundary |
-| --- | --- | --- |
-| Skill extraction | Evidence-backed reusable lessons during feedback handoff, extending suitable existing skills rather than turning every comment into a rule. | Separate agent/workstream; not audited or completed by this research delegation. |
+The [October research notes](RESEARCH.md) mention extracting reusable lessons
+from review feedback into agent skills. No current owner or delivery milestone
+was confirmed in the December review.
 
 ## Prototypes and research
 
@@ -416,8 +417,7 @@ counts do not validate their later expanded implementations.
 
 ## Delivered product refinements
 
-The initial seven workstreams are available in v1.1.25. This records the shipped
-scope, rather than treating every aspiration in the original proposals as done.
+These seven workstreams shipped in v1.1.25. The table records their original scope.
 
 | Workstream | Delivered scope |
 | --- | --- |
@@ -435,14 +435,18 @@ and privacy.
 
 ## Release hardening backlog
 
+The repository is public under the [Sustainable Use License](LICENSE.md).
+[Release installers](docs/adr/0001-gh-free-release-installers.md) download
+public assets. The [release workflow](.github/workflows/release.yml) builds
+six archives, runs a Windows smoke test and checks published installers on
+Linux, macOS and Windows. [v2.9.1 passed all three installation jobs](https://github.com/Mindera/diffcompass/actions/runs/52835128814).
+
 | Item | Remaining work |
 | --- | --- |
-| Native platform CI | Execute verification on macOS and ARM runners, beyond the current Ubuntu/Windows jobs and cross-compilation. |
+| Native test coverage | Run the full verification suite on macOS and ARM runners. [CI](.github/workflows/ci.yml) runs the full suite on Ubuntu. |
 | macOS distribution | Sign and notarize binaries. |
-| Public installation | Decide repository visibility and licensing, then add a public channel such as Homebrew. |
-
-Binary-only installation, Windows packages and native Windows CI, versioned
-updates, rollback, and preview-first uninstall are already shipped.
+| Package managers | Decide whether to add a Homebrew channel alongside GitHub Releases. |
+| Installer checks | [Fail the release when an asset is missing](docs/solutions/conventions/every-release-carries-the-installer-assets.md) and [check Bash 3.2 compatibility before publication](docs/solutions/conventions/install-sh-stays-bash-3-2-compatible.md). |
 
 ## Out of scope
 

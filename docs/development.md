@@ -16,17 +16,24 @@ for standalone discovery, continuation, and read-only execution contracts.
 
 ## Reusable test fixture
 
-```sh
-bun run fixture --open
-```
+Run `bun run demo:retries` to open a prewritten Briefing, tour and finding.
+Choose **Media → Open visual review** to inspect Saved Trails. See the
+[retry demo](../examples/retries/) for the sample bug and tests. For custom
+screenshot requests use `bun run demo:visual`. To start with paired recordings
+use `bun run demo:motion`. See the [Visual Review guide](../examples/visual/).
+
+### Checkout fixture
+
+Run `bun run fixture --open` to open the simulated checkout PR in the guided tour.
+Use `bun run fixture --prepare-only` to generate the repository and state
+without launching the CLI.
 
 Each run recreates a disposable Git repository and canonical persisted session
 under the system temporary directory. The fixture covers two phases, four stops,
 inline feedback, structured findings, component/sequence/adaptive diagrams, a
 checkpoint, conversations, activity, changed PNGs, modified and added Markdown,
 and simulated PR/issue context without calling GitHub. Later explanations begin
-unprepared so prepare-ahead behavior can be tested. Use
-`bun run fixture --prepare-only` when only the files and state are needed.
+unprepared so prepare-ahead behavior can be tested.
 
 For outcome-first Briefings over larger historical changes, run
 `bun run fixture:briefing-experiments`. The preview uses the production reader

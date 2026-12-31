@@ -354,8 +354,8 @@ bases, and repository defaults.
 
 ```sh
 bun install --frozen-lockfile
-bun run fixture --open
 bun run verify
+bun run demo:retries
 ```
 
 See the [development guide](docs/development.md) for running from source,

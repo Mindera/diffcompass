@@ -2,11 +2,9 @@
 
 [Back to the README](../README.md) · [Usage and configuration](usage.md)
 
-DiffCompass connects changed code, diagrams, questions, and review evidence in a
-local browser workspace. This catalogue covers the Briefing and shared-renderer
-updates through v2.2.2, the 16 features from the interactive guide available in
-v2.1.0 and later, and one clearly marked research prototype. See the
-[roadmap](../ROADMAP.md) for release history and delivery details.
+Use this guide to choose a review mode, inspect the evidence behind a change
+or send feedback on a screenshot or recording. See the [tutorials](../README.md#tutorials)
+for the controls in action and the [roadmap](../ROADMAP.md) for release history.
 
 ## Open the interactive HTML catalogue
 
@@ -20,18 +18,43 @@ To use the illustrated, searchable version:
 The HTML includes its images and works offline; no server is needed. If you have
 cloned the repository, open `docs/feature-showcase.html` from your file manager
 (or run `open docs/feature-showcase.html` on macOS from the repository root).
-Its concept illustrations use sample code, and its archived screenshots show
-earlier branding. The [screenshots below](#screenshots) show the current interface.
+The illustrations use sample code. The [screenshots](#screenshots) show the
+retry demo and Saved Trails comparison.
 
 ## Browse the features
 
 | Review task | Features |
 | --- | --- |
+| Start a review | [Review modes](#review-modes), [agent adapters](#agent-adapters), [appearance and release history](#appearance-and-release-history) |
 | Understand the change | [Narrative Briefing](#narrative-briefing), [guided walkthrough](#guided-walkthrough), [architecture maps](#architecture-maps), [sequence diagrams and code steps](#sequence-diagrams-and-code-steps), [call flows](#call-flows), [explore impact](#explore-impact), [lifecycle diagrams](#lifecycle-diagrams), [dry runs](#dry-runs) |
 | Inspect the source | [Diff and source navigation](#diff-and-source-navigation), [Symbol Peek](#symbol-peek), [What changed](#what-changed), [optional Monaco renderer](#optional-monaco-renderer) |
-| Discuss and decide | [Contextual conversations](#contextual-conversations), [findings and dispositions](#findings-and-dispositions) |
+| Check UI changes | [Review media](#review-media), [Visual Review](#visual-review) |
+| Discuss and decide | [Issue assessment](#issue-assessment), [Contextual conversations](#contextual-conversations), [findings and dispositions](#findings-and-dispositions) |
 | Revisit and share | [Revision-aware review](#revision-aware-review), [offline review exports](#offline-review-exports), [GitHub suggestions](#github-suggestions) |
 | Research | [Language assistance](#language-assistance-research) |
+
+## Start a review
+
+### Review modes
+
+Choose **Diff only** (`--mode changes`) to inspect code immediately,
+**Briefing only** (`--mode briefing`) to read a source-backed explanation,
+or **Briefing + tour** (`--mode tour`) for a guided walkthrough.
+You can start a tour later from a prepared Briefing.
+For UI comparisons, see [Visual Review](#visual-review).
+
+### Agent adapters
+
+Ask your current agent to use the DiffCompass skill or select an installed
+CLI in the setup screen. Built-in options include Codex, Claude Code, Gemini
+CLI and GitHub Copilot CLI. A [custom adapter](agent-adapters.md#custom-agent)
+receives the patch and controls its own permissions.
+
+### Appearance and release history
+
+Choose **System**, **Light** or **Dark** in Settings or the Visual Review
+header. The theme carries across local reviews without changing capture pixels.
+Use **Settings → What’s new** in code review to revisit release notes.
 
 ## Understand the change
 
@@ -41,7 +64,10 @@ Understand the outcome, intent, and design through prose, focused diffs, and dia
 
 **Where:** Briefing.
 
-- Start with a title that explains the concrete change, then follow how it works.
+- Start with the summary. Choose **Read briefing**, then **Next** or **Previous**
+  to slide between cards. **Full document** switches to continuous scrolling.
+- Select **Before** and **After** to compare saved revisions in the Evidence pane.
+  Open the file in Changes and use **Back to Briefing** to return.
 - Inspect diagram elements and their captured evidence without advancing the tour.
 - Use the same Archify map viewers as Diagrams, including in offline HTML exports.
 - Share Shiki/Monaco, split/unified and scroll/wrap preferences with Changes.
@@ -56,10 +82,13 @@ See the [Briefing guide](briefing.md) for evidence and snapshot limits.
 
 Turn a long diff into an ordered explanation, one source-backed stop at a time.
 
-**Where:** Start tour → phases → stops.
+**Where:** Briefing → Open code tour, or Changes → Start tour.
 
 - Follow an agent-organized route through related changes.
-- See current and upcoming stops alongside their source anchors.
+- Expand **More detail** or use **Read this step’s code** to compare related
+  excerpts across files. **Resume tour** returns to a paused stop.
+- Check **Not covered** for omitted and partially explained changes. Tour coverage
+  and reviewed files are tracked separately. See [guided reading](guided-reading.md).
 - Explanations must trace behavioral claims through callers, guards, and consumers.
   Review questions are optional: agents must check their premises and explain
   answers already settled by the repository, separating planned behavior from
@@ -159,7 +188,7 @@ application, and changed inputs or source can make a trace stale.
 
 Read what changed with enough surrounding code to judge it.
 
-**Where:** Diff → changed file → expand context / full file.
+**Where:** Changes → changed file → expand context / full file.
 
 - Switch between split and unified layouts, wrapping, and syntax themes.
 - Inspect word-level changes, whitespace, and Before/After source.
@@ -167,16 +196,6 @@ Read what changed with enough surrounding code to judge it.
 
 Large diffs use bounded paging. Captured historical source and the current
 workspace remain distinct.
-
-### Review media
-
-Inspect QA captures and recordings supplied by the launching agent with
-`--media`. Media shows only those files by default, and stays hidden when none
-were supplied. Changed PNGs retain their before/after view in Changes.
-
-To add changed PNGs to Media, use `--media-include-changed-images` or
-`.diffcompass.json` → `media.includeChangedImages: true`. The extra images load
-only when viewed, and the choice survives resume. See [review media options](usage.md#review-media).
 
 ### Symbol Peek
 
@@ -205,8 +224,8 @@ sources or KMP source sets. Nested and local type lookups still use the fallback
 For project-aware results, Kotlin supports `kotlin-lsp --stdio` or
 `kotlin-language-server` on DiffCompass's `PATH`.
 The server must support the project's build configuration. See the
-[official Kotlin server setup and supported projects](https://github.com/Kotlin/kotlin-lsp#install-kotlin-lsp-cli);
-its current documentation lists Kotlin Multiplatform support as forthcoming.
+[official Kotlin server setup and supported projects](https://github.com/Kotlin/kotlin-lsp)
+for compatibility with your project and server version.
 When a server is missing or fails, the result explains the reason. Unsupported
 lookups use bounded repository text search, prioritizing the selected file,
 nearby source, changed files and then the same file extension so unrelated
@@ -219,7 +238,7 @@ targets or project-aware IntelliSense.
 
 Read an explanation of a file's changes, then expand the supporting code evidence.
 
-**Where:** Diff mode → changed file header → What changed, in Shiki or Monaco.
+**Where:** Changes → changed file header → What changed, in Shiki or Monaco.
 
 - Read the tour agent's explanation for the selected comparison.
 - Expand TS/TSX/Kotlin parser details and navigate captured Before/After source.
@@ -234,7 +253,7 @@ behavior; unsupported grammar, stale source, and export limits stay explicit.
 
 Choose an editor-style diff while keeping the same review and discussions.
 
-**Where:** Diff toolbar → Diff renderer → Monaco. Shiki remains the default.
+**Where:** Changes toolbar → Diff renderer → Monaco. Shiki remains the default.
 
 - Read captured Before/After code with lazy editors and locally bundled assets.
 - Use inline comments, review actions, suggestion drafts, and What changed.
@@ -245,7 +264,37 @@ files, workspace views, and full proposal previews retain Shiki; sequence snippe
 are separate. Device and performance limits remain documented in the
 [roadmap](../ROADMAP.md).
 
+## Check UI changes
+
+### Review media
+
+Pass an image or MP4 with each `--media` argument. The **Media** tab also
+shows running Visual Reviews for the same worktree, even without attachments.
+Use `--media-include-changed-images` to include changed PNGs alongside them.
+See [review media options](usage.md#review-media).
+
+### Visual Review
+
+Choose **Media → Open visual review** for a running comparison or ask your
+agent to start one separately with `--mode visual --attached`.
+
+- Compare reference and result side by side, stacked or overlaid. Inspect
+  pixel differences on still images and request another configuration.
+- Play recordings in sync, change speed, advance a frame or mark a time range.
+- Select an area and **Send feedback**. Use **Feedback tracker** to follow
+  requests and inspect a fresh capture before accepting the update.
+
+An attached agent handles new captures and corrections. Approving the comparison
+leaves the code review open. See [Saved Trails](../examples/visual/README.md)
+for the demo, mobile controls and feedback workflow.
+
 ## Discuss and decide
+
+### Issue assessment
+
+On a GitHub PR, compare the change with explicit acceptance criteria from
+a supported linked issue or a reviewer task. Check the cited code for each
+assessment. A model’s assessment cannot establish that a test actually ran.
 
 ### Contextual conversations
 
@@ -267,7 +316,7 @@ Inspect and resolve review concerns with their supporting evidence.
 **Where:** Findings → finding → source / disposition.
 
 - Inspect P0–P3 findings with observations, causal paths, impact, and coverage.
-- Accept, dismiss, defer, or mark findings fixed with reviewer notes.
+- Record why you accepted a risk, flagged a false positive, deferred a decision or verified a fix.
 - Reassess evidence after refresh and optionally publish selected review comments.
 
 With the bundled skill, ordinary branch or working-tree tours skip findings by
@@ -302,7 +351,7 @@ for managing saved reviews.
 
 Take the explanation and its evidence into a portable review artifact.
 
-**Where:** Review export → Markdown / HTML.
+**Where:** Settings → Export → Review report (Markdown) or Interactive review (HTML).
 
 - Share a readable review with selected supported sections.
 - Include prepared dry-run traces and saved source evidence where supported.
@@ -343,9 +392,11 @@ separate work.
 
 ## Screenshots
 
-These captures show the current interface with a disposable checkout demo and
-prewritten sample review content.
+Select an image to open the corresponding tutorial. The [retry demo](../examples/retries/)
+includes both the prewritten code review and the Saved Trails comparison.
 
-![DiffCompass showing changed files, a split diff, and a contextual conversation](images/overview.png)
+[![Briefing with the Waiting state selected and its timer code in Evidence](images/briefing-evidence.png)](media/briefing-evidence.mp4)
 
-![A guided tour highlighting a change with its explanation and tour navigation](images/guided-tour.png)
+[![A guided tour showing the retry limit and its caller](images/retry-tour.png)](media/guided-tour.mp4)
+
+[![Visual Review comparing two recordings at the same moment](images/visual-feedback.png)](media/visual-feedback.mp4)

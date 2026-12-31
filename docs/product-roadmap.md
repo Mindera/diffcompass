@@ -1,13 +1,11 @@
-# Product refinement roadmap
+# Product roadmap
 
-The canonical [roadmap](../ROADMAP.md) distinguishes released v2.1.0, cancelled
-work and research. Published on 2026-10-08, v2.1.0 includes sequence/code,
-lifecycle improvements, opt-in Monaco, GitHub-native suggestions and **What
-changed** in both renderers. Decision log was scrapped and is no
-longer a planned capability; the language-provider probe remains research.
+The [canonical roadmap](../ROADMAP.md) tracks releases, research and cancelled work.
+Check [current work](../ROADMAP.md#current-work) and the
+[release hardening backlog](../ROADMAP.md#release-hardening-backlog) for outstanding items.
 
-Use the [feature guide](feature-showcase.html) for an illustrated overview,
-[README](../README.md#run) for entry points, and
-[RESEARCH](../RESEARCH.md#current-delivery-and-verification-2026-10-08) for
-dated evidence and assumptions. [Release history](roadmap-history.md) retains
-earlier milestones. This page is a pointer, not a separate status list.
+Use the [feature catalogue](features.md) to find an entry point, the
+[offline guide](feature-showcase.html) to browse screenshots, or the
+[README](../README.md#tutorials) to watch a walkthrough.
+[Research notes](../RESEARCH.md) and [historical milestones](roadmap-history.md)
+record earlier decisions and experiments.

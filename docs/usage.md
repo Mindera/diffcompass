@@ -4,7 +4,7 @@
 
 ## Sessions and retention
 
-Manage saved tours in `Settings → Manage sessions` or from the CLI:
+Manage saved reviews in `Settings → Manage sessions` or from the CLI:
 
 ```sh
 diffcompass sessions
@@ -70,9 +70,9 @@ git config branch.my-feature.reviewTourBase parent-feature
 ## Review media
 
 Pass each QA capture or recording with `--media PATH` (PNG, JPEG, GIF, WebP or
-MP4). Media shows only those session-owned files by default; its count excludes
-images from the diff. With no supplied media, the tab is hidden. Changed PNGs
-remain available in Changes with their captured before/after comparison.
+MP4). Media counts those attachments, any opted-in changed PNGs and running
+Visual Reviews for the same worktree. A running comparison makes the tab
+available even without attachments. Changed PNGs also appear in Changes.
 
 To include changed PNGs in Media as well, add `--media-include-changed-images`
 to a branch or `diffcompass pr` launch, or set this repository default:
@@ -90,6 +90,32 @@ The choice is saved with the session. On resume, an explicit CLI flag wins over
 the saved choice; the saved choice wins over repository configuration. Older
 sessions without a saved choice use the repository default, which is false
 unless opted in.
+
+### Visual Review
+
+Choose **Media → Open visual review** to inspect an active comparison in a
+code review. Switch tabs without losing the draft or zoom level. Approving
+or cancelling the comparison leaves the code review open.
+
+For a separate comparison, ask your agent for a visual review or launch
+the bundled example from the repository root.
+
+```sh
+bun run src/cli.ts --mode visual --attached --open --visual-file examples/visual/review.json
+```
+
+For a single pair, replace `--visual-file` and its path with two `--media`
+arguments, reference first. Visual Review uses neither a PR nor a Git base.
+An attached agent handles requests for corrections and new captures.
+See [Visual Review](../examples/visual/README.md) for recording playback,
+feedback and rechecking an update.
+
+## Appearance and release history
+
+Choose **System**, **Light** or **Dark** in code review settings or the Visual
+Review header (**Configurations** on phones). Tabs share the preference when
+they regain focus. The captures keep their original appearance. In a code
+review, open **Settings → What’s new** to revisit release notes.
 
 ## Repository defaults
 
@@ -157,7 +183,7 @@ For one bounded poll, use `diffcompass bridge next --url URL --token-file TOKEN_
   that analysis and briefing, and run findings if enabled.
 - With `--mode tour --open`, the browser opens as soon as the briefing and its
   source evidence are ready. The CLI then requests the tour stops and any enabled findings.
-- Modes work with ordinary reviews and `diffcompass pr`. `--start-tour` remains
+- These three code modes work with ordinary reviews and `diffcompass pr`. `--start-tour` remains
   an alias for `--mode tour` and cannot be combined with another mode. New
   `--attached --open` launches default to tour; other launches default to changes.
   Resumed sessions retain their saved launch mode unless explicitly overridden.
@@ -172,8 +198,9 @@ For one bounded poll, use `diffcompass bridge next --url URL --token-file TOKEN_
 - A lost attached heartbeat may use the local fallback, but edits remain
   request-gated and isolated.
 
-Standalone agents remain read-only, although reviewers can still author edit
-suggestions.
+Reviewers can author edit suggestions. Built-in adapters request read-only
+access. A [custom command](agent-adapters.md#custom-agent) controls its own
+permissions and receives the review diff.
 
 
 ## Upgrading from version 1

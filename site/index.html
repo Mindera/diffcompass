@@ -136,9 +136,9 @@
     <!-- ───────────── Modes ───────────── -->
     <section class="section" id="modes">
       <header class="section-head">
-        <p class="eyebrow">Three ways to review</p>
+        <p class="eyebrow">Three ways to review code</p>
         <h2 class="section-title">Pick the depth.<br><span class="grad">Keep the same agent.</span></h2>
-        <p class="section-lede">Ask your agent to use the DiffCompass skill and choose how much help you want. It stays connected for questions and comments in every mode.</p>
+        <p class="section-lede">Ask your agent to use the DiffCompass skill and choose how much help you want. For UI changes, ask for Visual Review or open a running comparison from Media.</p>
       </header>
 
       <div class="modes" data-modes>
@@ -290,7 +290,7 @@
           <div class="card-copy">
             <span class="card-tag">Decide</span>
             <h3>Findings with evidence</h3>
-            <p>P0–P3 findings with observations, causal paths, impact and coverage. Accept, dismiss, defer or mark them fixed, then publish only the comments you choose.</p>
+            <p>P0–P3 findings with observations, causal paths, impact and coverage. Flag false positives, defer decisions or verify fixes. Publish only the comments you choose.</p>
           </div>
           <ul class="findings" aria-hidden="true">
             <li><span class="prio p0">P0</span>Unbounded retry loop on cancellation</li>
@@ -335,7 +335,8 @@
       <header class="section-head">
         <p class="eyebrow">36 seconds</p>
         <h2 class="section-title">See a whole review<br><span class="grad">come together.</span></h2>
-        <p class="section-lede">Briefing, guided tour, sequence and call-flow diagrams, dry runs and evidence-backed findings, on the bundled checkout demo.</p>
+        <p class="section-lede">Follow a checkout change from the Briefing through the guided tour, diagrams, dry runs and findings.</p>
+        <p class="section-lede"><a href="https://github.com/Mindera/diffcompass#tutorials">Watch the Briefing, tour and Visual Review tutorials →</a></p>
       </header>
       <div class="demo-frame reveal">
         <div class="demo-ring" aria-hidden="true"></div>
@@ -361,6 +362,9 @@
         <h2 class="section-title">Built for reading code,<br><span class="grad">not scrolling past it.</span></h2>
       </header>
       <div class="gallery" data-gallery>
+        <button class="shot" type="button" data-full="assets/images/briefing-evidence.png"><img src="assets/images/briefing-evidence.png" loading="lazy" width="1440" height="900" alt="Retry lifecycle with timer code in Evidence"><span>Trace a state to its source</span></button>
+        <button class="shot" type="button" data-full="assets/images/retry-tour.png"><img src="assets/images/retry-tour.png" loading="lazy" width="1440" height="900" alt="Retry policy and worker loop in one tour stop"><span>Follow a retry bug across files</span></button>
+        <button class="shot" type="button" data-full="assets/images/visual-feedback.png"><img src="assets/images/visual-feedback.png" loading="lazy" width="1440" height="1000" alt="Saved Trails recordings showing the delay before Undo appears"><span>Compare recordings in Visual Review</span></button>
         <button class="shot" type="button" data-full="assets/images/briefing.png"><img src="assets/images/briefing.png" loading="lazy" width="1600" height="1000" alt="Briefing reader"><span>Briefing reader</span></button>
         <button class="shot" type="button" data-full="assets/images/briefing-present.png"><img src="assets/images/briefing-present.png" loading="lazy" width="1600" height="1000" alt="Diagram in present mode with evidence"><span>Present a diagram beside its evidence</span></button>
         <button class="shot" type="button" data-full="assets/images/tour-reading.png"><img src="assets/images/tour-reading.png" loading="lazy" width="1600" height="1200" alt="Guided tour step code"><span>Read a stop's code across files</span></button>
@@ -506,7 +510,7 @@
       <a href="https://github.com/Mindera/diffcompass/releases" rel="noopener">Releases</a>
       <a href="https://github.com/Mindera/diffcompass/blob/main/LICENSE.md" rel="noopener">Sustainable Use License</a>
     </nav>
-    <p class="footer-note">Pull request integration is officially supported and tested with GitHub. Screenshots use the disposable checkout demo with prewritten review content.</p>
+    <p class="footer-note">Pull request integration is officially supported and tested with GitHub. Screenshots show the checkout, retry and Saved Trails examples with prewritten review content.</p>
   </footer>
 
   <div class="lightbox" data-lightbox hidden>

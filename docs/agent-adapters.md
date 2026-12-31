@@ -4,7 +4,8 @@ DiffCompass supports Codex, Claude Code, Gemini CLI, and GitHub Copilot CLI.
 An adapter is eligible for the picker only when its executable is present on
 `PATH`. Authentication remains owned by that CLI.
 
-Every standalone adapter must satisfy the following contract:
+Built-in adapters follow the contract below. For a [custom command](#custom-agent),
+you are responsible for its permissions and provider access.
 
 1. Launch processes with an argument vector, never through a shell.
 2. Run with read-only repository access. Disable write, shell, network, MCP,

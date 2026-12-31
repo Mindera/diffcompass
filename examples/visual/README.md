@@ -1,6 +1,10 @@
 # Visual Review
 
-Try the public Saved Trails example from the DiffCompass checkout with Playwright Chromium and WebKit installed.
+For a comparison inside a code review, run `bun run demo:retries` and choose
+**Media → Open visual review**. Switch to **Changes** and back to keep drafts
+and zoom. The [retry demo](../retries/) has no live agent for corrections.
+
+Try the standalone Saved Trails example from the DiffCompass checkout with Playwright Chromium and WebKit installed.
 
 ```sh
 bun run demo:visual

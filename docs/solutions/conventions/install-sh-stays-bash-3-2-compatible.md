@@ -16,8 +16,8 @@ script into `bash`, and on a stock Mac that is `/bin/bash` 3.2. `diffcompass upd
 runs the bundled copy the same way. So no associative arrays, `mapfile`/`readarray`,
 `${var,,}`/`${var^^}`, `[[ -v`, `&>>` or `|&`.
 # Until the home lands
-CI runs `bun test` on `ubuntu-latest`, whose bash is 5, so CI never catches a bash-4-only
-construct. The Bun install-script tests spawn `bash` from `PATH`, which on a stock Mac is
+The Ubuntu test job uses Bash 5. The macOS release job installs the published
+assets only after publication and uses the runner’s default Bash. The Bun install-script tests spawn `bash` from `PATH`, which on a stock Mac is
 `/bin/bash` 3.2, so a local run on macOS does exercise 3.2 — a Linux run does not. This
 entry is the only written record of the rule; the test named in `home:` replaces it, and
 the change that adds that test deletes this file in the same commit.
