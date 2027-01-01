@@ -98,11 +98,11 @@ Turn a long diff into an ordered explanation, one source-backed stop at a time.
   section gets the full pane; tab switches keep drafts and reading positions.
   Use the arrow keys, Home, or End when a tab has focus.
 
-Source anchors help you check the explanation; they do not prove it is correct.
+Use the source anchors to verify the explanation. In the [retry demo](../examples/retries/), follow the first attempt from the tour to a question draft and a saved comment on the same stop.
 
 | Tour | Questions | Comments |
 | --- | --- | --- |
-| ![Tour tab with its explanation and navigation](images/review-tour.png) | ![Questions tab with its conversation picker and retained draft](images/review-questions.png) | ![Comments tab with current-stop feedback and saved comments](images/review-comments.png) |
+| ![Tour showing the first attempt, uncovered changes and related worker code](images/review-tour.png) | ![Draft question about a blank retry limit](images/review-questions.png) | ![Saved comment asking for a blank-limit test on the first stop](images/review-comments.png) |
 
 ### Architecture maps
 
