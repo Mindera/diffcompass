@@ -161,7 +161,7 @@ test("local-only approval closes a tour that has inline comments", async () => {
   const state = {
     session: { status: "open", comments: [{ id: "comment-1" }], pullRequest: { headRefOid: "1234567890abcdef" } },
   };
-  const close = new Function("state", "reviewIsOpen", "toast", "openGitHubReviewConfirmation", "api", "beginCloseCountdownForTransition", "renderSession", `${source}; return close;`)(
+  const close = new Function("state", "reviewIsOpen", "toast", "openGitHubReviewConfirmation", "api", "beginCloseCountdownForTransition", "renderSession", "syncReviewActions", `${source}; return close;`)(
     state,
     () => true,
     () => { throw new Error("local approval should not be rejected"); },
@@ -171,6 +171,7 @@ test("local-only approval closes a tour that has inline comments", async () => {
       return { status: "accepted", comments: [] };
     },
     () => { countdown += 1; },
+    () => {},
     () => {},
   ) as (outcome: string, decision: string, note: string | undefined, confirmed: boolean, publishToGitHub: boolean) => Promise<void>;
 
@@ -223,4 +224,41 @@ test("cancelled reviews use neutral closed-state language", () => {
   );
   begin("open", {});
   expect(message).toBe("This review was closed without a decision.");
+});
+
+test.each([
+  ["approve", "close-button"],
+  ["approve-with-comments", "approve-comments-button"],
+] as const)("%s shows progress while submitting and allows retry after failure", async (decision, id) => {
+  const source = app.slice(app.indexOf("function syncReviewActions("), app.indexOf("function requestCloseReview("));
+  const state = { session: { status: "open", comments: [] } };
+  const elements = Object.fromEntries(["close-button", "approve-comments-button", "feedback-button", "close-review-button"].map(key =>
+    [key, { disabled: false, textContent: "", classList: { toggle() {} } }]));
+  const label = { textContent: "" };
+  const toggle = { disabled: false, querySelector: () => label };
+  let requests = 0;
+  let fail!: (error: Error) => void;
+  const api = () => {
+    requests++;
+    return new Promise((_, reject) => { fail = reject; });
+  };
+  const errors: string[] = [];
+  const { close, syncReviewActions } = new Function("state", "elements", "reviewActionsToggle", "reviewIsOpen", "api", "toast",
+    `${source}; return { close, syncReviewActions };`)(
+    state, elements, toggle, () => true, api, (message: string) => errors.push(message),
+  );
+  const pending = close("accepted", decision);
+  expect(elements[id]?.textContent).toBe("Approving…");
+  syncReviewActions();
+  expect(label.textContent).toBe("Approving…");
+  expect(Object.values(elements).every(button => button.disabled)).toBe(true);
+  await close("accepted", decision);
+  expect(requests).toBe(1);
+  fail(new Error("Could not save"));
+  await pending;
+  expect(errors).toEqual(["Could not save"]);
+  expect(elements[id]?.textContent).toBe(decision === "approve" ? "Approve" : "Approve with comments");
+  expect(label.textContent).toBe("Review");
+  expect(toggle.disabled).toBe(false);
+  expect(Object.values(elements).every(button => !button.disabled)).toBe(true);
 });

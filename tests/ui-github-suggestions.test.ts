@@ -60,8 +60,9 @@ test("publishing submits the confirmed head and comment selection even after a s
   const source = app.slice(app.indexOf("async function close("), app.indexOf("function requestCloseReview("));
   const state = { session: { comments: [], pullRequest: { headRefOid: "new-head" }, status: "open" } };
   let payload: any;
-  const close = new Function("state", "reviewIsOpen", "toast", "openGitHubReviewConfirmation", "api", "beginCloseCountdownForTransition", "renderSession", `${source}; return close;`)(
+  const close = new Function("state", "reviewIsOpen", "toast", "openGitHubReviewConfirmation", "api", "beginCloseCountdownForTransition", "renderSession", "syncReviewActions", `${source}; return close;`)(
     state, () => true, () => {}, () => {}, async (_: string, init: any) => { payload = JSON.parse(init.body); return { status: "feedback" }; }, () => {}, () => {},
+    () => {},
   );
   await close("feedback", "request-changes", undefined, true, true, { headOid: "confirmed-head", commentIds: ["native"] });
   expect(payload).toMatchObject({ headOid: "confirmed-head", commentIds: ["native"], confirm: true });

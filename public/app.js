@@ -24,6 +24,7 @@ const state = {
   deletingCommentId: null,
   deletingCheckpointId: null,
   busy: false,
+  pendingDecision: null,
   briefingPreferencesSaving: false,
   pendingQuestions: new Map(),
   activeThreadId: null,
@@ -985,10 +986,7 @@ function setBusy(busy, label = "Working…") {
   elements["refresh-button"].disabled = busy;
   elements["checkpoint-button"].disabled = busy;
   elements["comparison-view"].disabled = busy;
-  elements["close-button"].disabled = busy;
-  elements["close-review-button"].disabled = busy;
-  elements["approve-comments-button"].disabled = busy;
-  elements["feedback-button"].disabled = busy;
+  syncReviewActions();
   elements["export-menu"].querySelectorAll("button").forEach((button) => { button.disabled = busy; });
   syncSequenceRetryButton();
   elements["chat-form"].querySelector("button").disabled = busy || !reviewIsOpen();
@@ -6045,15 +6043,7 @@ function renderSession() {
   elements["refresh-button"].disabled = state.busy || (closed && !state.session.pullRequest);
   elements["refresh-button"].textContent = closed && state.session.pullRequest ? "Review new head" : "Refresh";
   elements["checkpoint-button"].disabled = state.busy || closed || Boolean(state.session.pullRequest);
-  elements["close-button"].disabled = state.busy || closed;
-  const cancelOnly = state.session.preferences?.closeOutcome === "cancelled";
-  elements["close-button"].textContent = cancelOnly ? "Close review" : "Approve";
-  elements["close-review-button"].classList.toggle("hidden", cancelOnly);
-  elements["close-review-button"].disabled = state.busy || closed;
-  elements["approve-comments-button"].classList.toggle("hidden", cancelOnly);
-  elements["feedback-button"].classList.toggle("hidden", cancelOnly);
-  elements["approve-comments-button"].disabled = state.busy || closed;
-  elements["feedback-button"].disabled = state.busy || closed;
+  syncReviewActions();
   elements["prefetch-steps"].disabled = closed;
   elements["include-archify"].checked = state.session.agentSelection?.includeArchify === true;
   elements["include-archify"].disabled = state.busy || !state.session.archifyAvailable;
@@ -6993,19 +6983,46 @@ async function submitGitHubSuggestions(confirmation) {
   finally { setBusy(false); }
 }
 
+function syncReviewActions() {
+  const cancelOnly = state.session?.preferences?.closeOutcome === "cancelled";
+  const pending = state.pendingDecision;
+  const disabled = state.busy || !!pending || !reviewIsOpen();
+  const progress = pending === "cancel" ? "Closing…" : pending === "request-changes" ? "Submitting…" : "Approving…";
+  const actions = [
+    ["close-button", cancelOnly ? "cancel" : "approve", cancelOnly ? "Close review" : "Approve"],
+    ["approve-comments-button", "approve-with-comments", "Approve with comments"],
+    ["feedback-button", "request-changes", "Request changes"],
+    ["close-review-button", "cancel", "Close review"],
+  ];
+  for (const [id, decision, label] of actions) {
+    const button = elements[id];
+    button.disabled = disabled;
+    button.classList.toggle("hidden", cancelOnly && id !== "close-button");
+    const text = pending === decision ? progress : label;
+    if (button.textContent !== text) button.textContent = text;
+  }
+  reviewActionsToggle.disabled = !!pending;
+  const menuLabel = reviewActionsToggle.querySelector(".review-label");
+  const menuText = pending ? progress : "Review";
+  if (menuLabel.textContent !== menuText) menuLabel.textContent = menuText;
+}
+
 async function close(outcome, decision = outcome === "accepted" ? "approve" : outcome === "feedback" ? "request-changes" : "cancel", note, confirmed = false, publishToGitHub = true, confirmation) {
-  if (!reviewIsOpen()) return;
+  if (!reviewIsOpen() || state.pendingDecision) return;
   if (decision === "approve" && publishToGitHub && state.session.comments.length > 0) {
     toast("Use Approve with comments, request changes, or remove all inline comments.");
     return;
   }
+  const publish = state.session.pullRequest && outcome !== "cancelled" && publishToGitHub;
+  if (publish && !confirmed) {
+    openGitHubReviewConfirmation(outcome, decision, note);
+    return;
+  }
+  state.pendingDecision = decision;
+  syncReviewActions();
   try {
     let result;
-    if (state.session.pullRequest && outcome !== "cancelled" && publishToGitHub) {
-      if (!confirmed) {
-        openGitHubReviewConfirmation(outcome, decision, note);
-        return;
-      }
+    if (publish) {
       result = await api("/api/github/review", { method: "POST", body: JSON.stringify({ outcome, decision, note, headOid: confirmation?.headOid ?? state.session.pullRequest.headRefOid, commentIds: confirmation?.commentIds, confirm: true }) });
     } else {
       result = await api("/api/close", { method: "POST", body: JSON.stringify({ outcome, decision, note, localOnly: !publishToGitHub }) });
@@ -7016,6 +7033,9 @@ async function close(outcome, decision = outcome === "accepted" ? "approve" : ou
     renderSession();
   } catch (error) {
     toast(error.message);
+  } finally {
+    state.pendingDecision = null;
+    syncReviewActions();
   }
 }
 
